@@ -10,9 +10,15 @@ import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
 import { Character } from "./character";
 import { advancePhase, computePose } from "./pose";
+import { setupChat } from "./chat";
+import { SpectateTracker, isSpectating } from "./spectate";
+import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
+import { showMinimap, showStamina } from "./hud-rules";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+const staminaBar = document.getElementById("stamina")!;
+const staminaFill = document.getElementById("stamina-fill")!;
 
 // --- scene ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -49,7 +55,7 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   character: Character;
-  net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number };
+  net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number; nickname: string; color: string };
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
   last: { x: number; y: number; z: number } | null;
@@ -86,6 +92,7 @@ async function main() {
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
+  $(room.state).listen("roundsPlayed", refreshLobby);
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
@@ -150,8 +157,20 @@ async function main() {
     refreshLobby();
   });
 
+  const chat = setupChat(room);
+
+  // Spectating: caught runners and mid-round joiners watch a remaining player, cycling with the button.
+  const spectate = new SpectateTracker();
+  let spectateButton: -1 | 0 | 1 = 0;
+
   setInterval(() => {
     const frame = input.read();
+    spectateButton = frame.spectateCycle;
+    // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
+    if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
+      frame.moveX = 0;
+      frame.moveZ = 0;
+    }
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
@@ -170,7 +189,12 @@ async function main() {
 
     const me = players.get(myId);
     const pos = new THREE.Vector3();
-    let myPos: THREE.Vector3 | null = null;
+    const watching = isSpectating((room.state as { phase: string }).phase, myPlayer());
+    let followed: Remote | undefined;
+    if (watching) {
+      const id = spectate.update([...players].map(([pid, r]) => [pid, r.net] as const), spectateButton, myId);
+      followed = id ? players.get(id) : undefined;
+    } else spectate.reset();
     for (const [id, r] of players) {
       if (id === myId) {
         // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
@@ -184,7 +208,8 @@ async function main() {
         r.net.dive = cur.dive;
         r.net.faceX = cur.faceX;
         r.net.faceZ = cur.faceZ;
-        hud.textContent = `stamina ${"█".repeat(Math.round(cur.stamina * 10)).padEnd(10, "░")}  WASD move, Shift sprint, Space jump, E dive`;
+        if (!watching) hud.textContent = "WASD move, Shift sprint, Space jump, E dive";
+        staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
       } else {
         const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
         if (!s) continue;
@@ -199,14 +224,32 @@ async function main() {
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
       r.character.applyPose(computePose({ speed, airborne, dive: r.net.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
-      if (id === myId) myPos = pos.clone();
     }
     renderRoundHud(room.state as never, myRole());
-    if (me && myPos) {
-      const t: THREE.Vector3 = myPos;
-      const cp = orbit.position({ x: t.x, y: t.y + 1, z: t.z });
+    if (watching) {
+      hud.textContent = followed
+        ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
+        : "Nobody left to watch";
+    }
+    const phase = (room.state as { phase: string }).phase;
+    const role = myRole();
+    staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
+    const minimapOn = showMinimap(role, phase);
+    setMinimapVisible(minimapOn);
+    if (minimapOn) {
+      // Chaser only: every uncaught runner, live, at their rendered position.
+      const markers: Marker[] = [];
+      for (const r of players.values()) {
+        if (r.net.role !== "runner" || r.net.caught || !r.last) continue;
+        markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
+      }
+      drawMinimap(markers);
+    }
+    const target = (followed ?? me)?.last;
+    if (target) {
+      const cp = orbit.position({ x: target.x, y: target.y + 1, z: target.z });
       camera.position.set(cp.x, cp.y, cp.z);
-      camera.lookAt(t.x, t.y + 2.5, t.z);
+      camera.lookAt(target.x, target.y + 2.5, target.z);
     }
     renderer.render(scene, camera);
   });
