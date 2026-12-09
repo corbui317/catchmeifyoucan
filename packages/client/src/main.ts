@@ -17,7 +17,7 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { controlsHint, showCharacter, showMinimap, showStamina } from "./hud-rules";
+import { controlsHint, showCharacter, showMinimap, staminaRing } from "./hud-rules";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
@@ -25,7 +25,6 @@ const hud = document.getElementById("hud")!;
 const threatEl = document.getElementById("threat")!;
 let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
-const staminaFill = document.getElementById("stamina-fill")!;
 
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
@@ -181,6 +180,7 @@ async function main() {
     last = now;
     own.decay(dt);
     const phase = (room.state as { phase: string }).phase;
+    let ownStamina = 1;
 
     const me = players.get(myId);
     const pos = new THREE.Vector3();
@@ -202,7 +202,7 @@ async function main() {
         const cur = own.state;
         look = { dive: cur.dive, faceX: cur.faceX, faceZ: cur.faceZ };
         if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement);
-        staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
+        ownStamina = cur.stamina;
       } else {
         const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
         if (!s) continue;
@@ -224,7 +224,19 @@ async function main() {
         : "Nobody left to watch";
     }
     const role = myRole();
-    staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
+    const ring = staminaRing(role, phase, myPlayer()?.caught ?? false, ownStamina);
+    const ownPos = players.get(myId)?.last;
+    if (ring.visible && ownPos && !watching) {
+      // Screen-space ring beside the character: project a point to its right, so it follows the orbiting camera.
+      camera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const p = new THREE.Vector3(ownPos.x, ownPos.y + 1.2, ownPos.z).addScaledVector(right, 1.1).project(camera);
+      if (p.z < 1) {
+        staminaBar.style.display = "block";
+        staminaBar.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px)`;
+        staminaBar.style.setProperty("--p", `${ring.fraction * 100}%`);
+      } else staminaBar.style.display = "none";
+    } else staminaBar.style.display = "none";
     const minimapOn = showMinimap(role, phase);
     setMinimapVisible(minimapOn);
     if (minimapOn) {
