@@ -15,9 +15,9 @@ import { Character } from "./character";
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
-import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
+import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { controlsHint, showCharacter, showMinimap, staminaRing } from "./hud-rules";
+import { controlsHint, compassIcons, showCharacter, showCompass, staminaRing } from "./hud-rules";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
@@ -237,16 +237,14 @@ async function main() {
         staminaBar.style.setProperty("--p", `${ring.fraction * 100}%`);
       } else staminaBar.style.display = "none";
     } else staminaBar.style.display = "none";
-    const minimapOn = showMinimap(role, phase);
-    setMinimapVisible(minimapOn);
-    if (minimapOn) {
-      // Chaser only: every uncaught runner, live, at their rendered position.
-      const markers: Marker[] = [];
-      for (const r of players.values()) {
-        if (r.net.role !== "runner" || r.net.caught || !r.last) continue;
-        markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
-      }
-      drawMinimap(markers);
+    const compassOn = showCompass(role, phase);
+    setCompassVisible(compassOn);
+    if (compassOn && me?.last) {
+      // Chaser only: free runners as icons at their bearing from the camera's facing.
+      const runners = [...players.values()]
+        .filter((r) => r.last)
+        .map((r) => ({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last!.x, z: r.last!.z }));
+      drawCompass(orbit.yaw, compassIcons(role, phase, orbit.yaw, me.last, runners));
     }
     {
       // Runner threat glow: direction toward the chaser relative to the camera, never position.
