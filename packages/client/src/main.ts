@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, groundHeight, type MapDef,
+  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, type MapDef,
   type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
+import { mapBlockers } from "./camera/blockers";
 import { buildMapMeshes, CAMERA_FAR } from "./map-view";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
@@ -49,16 +50,10 @@ let mapMeshes: THREE.Object3D | undefined;
 /** Hooks run after the map changes (prediction etc. register here). */
 const onMapChange: Array<(map: MapDef) => void> = [];
 
-/** Swap meshes and camera colliders (axis-aligned bounds of each oriented wall) to `map`. */
+/** Swap meshes and camera blockers to `map`. */
 function applyMap(map: MapDef) {
   currentMap = map;
-  orbit.colliders.length = 0;
-  for (const w of map.walls) {
-    const ex = Math.abs(Math.cos(w.angle)) * w.halfLength + Math.abs(Math.sin(w.angle)) * w.halfThickness;
-    const ez = Math.abs(Math.sin(w.angle)) * w.halfLength + Math.abs(Math.cos(w.angle)) * w.halfThickness;
-    const y = groundHeight(map, w.x, w.z);
-    orbit.colliders.push({ min: { x: w.x - ex, y: y - 1, z: w.z - ez }, max: { x: w.x + ex, y: y + w.height, z: w.z + ez } });
-  }
+  orbit.colliders = mapBlockers(map);
   if (mapMeshes) scene.remove(mapMeshes);
   mapMeshes = buildMapMeshes(map);
   scene.add(mapMeshes);
