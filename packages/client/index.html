@@ -26,6 +26,8 @@
       #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
       #lobby li { margin: 3px 0; }
       #lobby .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+      #volume { position: fixed; bottom: 8px; left: 8px; background: #fffd; padding: 6px 10px; border-radius: 8px; font: 13px sans-serif; }
+      #volume label { display: block; }
       #chat { position: fixed; left: 8px; bottom: 8px; width: 340px; font: 14px sans-serif; color: #fff; }
       #chatlog { max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-shadow: 0 1px 3px #000; pointer-events: none; }
       #chatlog div { margin: 2px 0; word-break: break-word; }
@@ -46,6 +48,7 @@
     <div id="stamina"><div id="stamina-fill"></div></div>
     <div id="panel"></div>
     <div id="lobby"></div>
+    <div id="volume"></div>
     <div id="chat"><div id="chatlog"></div><input id="chatinput" type="text" maxlength="200" placeholder="Message (Enter to send, Esc to cancel)" /></div>
     <div id="wheel"></div>
     <script type="module" src="/src/main.ts"></script>
