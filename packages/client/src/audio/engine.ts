@@ -1,0 +1,142 @@
+import { DEFAULT_VOLUMES, loadVolumes, saveVolumes, type Volumes } from "./mix";
+
+/**
+ * Web Audio engine. Every sound is synthesized at runtime (no audio files are
+ * shipped), so there is nothing third-party to license: see docs/AUDIO-LICENSES.md.
+ * The context is created lazily on the first user gesture, as browsers require.
+ */
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private musicGain!: GainNode;
+  private sfxGain!: GainNode;
+  private noise!: AudioBuffer;
+  private musicTimer: number | undefined;
+  volumes: Volumes = loadVolumes(localStorage);
+
+  /** Call from a user gesture (click / key); safe to call repeatedly. */
+  unlock() {
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      const ctx = (this.ctx = new Ctor());
+      this.musicGain = ctx.createGain();
+      this.sfxGain = ctx.createGain();
+      this.musicGain.connect(ctx.destination);
+      this.sfxGain.connect(ctx.destination);
+      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.applyVolumes();
+      this.startMusic();
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+  }
+
+  setVolumes(v: Partial<Volumes>) {
+    this.volumes = { ...this.volumes, ...v };
+    saveVolumes(localStorage, this.volumes);
+    this.applyVolumes();
+  }
+
+  private applyVolumes() {
+    if (!this.ctx) return;
+    this.musicGain.gain.value = this.volumes.music * 0.35;
+    this.sfxGain.gain.value = this.volumes.sfx;
+  }
+
+  private tone(freq: number, start: number, dur: number, gain: number, type: OscillatorType, out: AudioNode, endFreq = freq) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, start);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, endFreq), start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, gain), start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g).connect(out);
+    o.start(start);
+    o.stop(start + dur + 0.02);
+  }
+
+  private burst(start: number, dur: number, gain: number, filterFrom: number, filterTo: number, q = 1) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.Q.value = q;
+    f.frequency.setValueAtTime(filterFrom, start);
+    f.frequency.exponentialRampToValueAtTime(filterTo, start + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    src.connect(f).connect(g).connect(this.sfxGain);
+    src.start(start);
+    src.stop(start + dur + 0.02);
+  }
+
+  /** `gain` is 0..1, already scaled by distance for positional sounds. */
+  footstep(gain: number) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.08, 0.6 * gain, 500 + Math.random() * 200, 150, 1.2);
+  }
+
+  dive(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    this.burst(this.ctx.currentTime, 0.35, 0.7 * gain, 400, 2500, 0.8);
+  }
+
+  catchSound(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(160, t, 0.25, 0.9 * gain, "sine", this.sfxGain, 45);
+    this.burst(t, 0.12, 0.5 * gain, 1200, 300, 0.7);
+  }
+
+  /** Low beep for each countdown number; a higher, longer one for "go". */
+  countdown(go: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(go ? 880 : 440, t, go ? 0.5 : 0.18, 0.4, "square", this.sfxGain);
+  }
+
+  heartbeat(gain = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(70, t, 0.14, 0.7 * gain, "sine", this.sfxGain, 40);
+    this.tone(60, t + 0.17, 0.16, 0.5 * gain, "sine", this.sfxGain, 35);
+  }
+
+  /** Simple looping background music: a gentle pentatonic arpeggio over a drone. */
+  private startMusic() {
+    const ctx = this.ctx!;
+    const scale = [220, 261.63, 293.66, 329.63, 392, 440, 523.25];
+    const bass = [110, 110, 98, 82.41];
+    const stepDur = 0.3;
+    let step = 0;
+    let next = ctx.currentTime + 0.1;
+    const schedule = () => {
+      while (next < ctx.currentTime + 0.6) {
+        const bar = Math.floor(step / 8) % bass.length;
+        if (step % 8 === 0) this.tone(bass[bar]!, next, stepDur * 8, 0.5, "triangle", this.musicGain);
+        const pattern = [0, 2, 4, 2, 3, 5, 4, 2];
+        const n = scale[(pattern[step % 8]! + bar) % scale.length]!;
+        this.tone(n, next, stepDur * 1.5, 0.25, "sine", this.musicGain);
+        next += stepDur;
+        step++;
+      }
+    };
+    schedule();
+    this.musicTimer = window.setInterval(schedule, 250);
+  }
+
+  dispose() {
+    clearInterval(this.musicTimer);
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+}
+
+export { DEFAULT_VOLUMES };

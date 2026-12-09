@@ -8,9 +8,18 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
+import { AudioEngine } from "./audio/engine";
+import { AudioDirector } from "./audio/director";
+import { mountVolumePanel } from "./audio/volume-panel";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+
+// Browsers only allow audio after a user gesture.
+const audio = new AudioEngine();
+const audioDirector = new AudioDirector(audio);
+mountVolumePanel(audio);
+for (const ev of ["pointerdown", "keydown", "gamepadconnected"]) addEventListener(ev, () => audio.unlock());
 
 // --- scene ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -190,6 +199,18 @@ async function main() {
       if (down) r.mesh.position.y -= 0.7;
     }
     renderRoundHud(room.state as never, myRole());
+    {
+      const st = room.state as unknown as { phase: string; headstartLeft: number };
+      const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number }>();
+      for (const [id, r] of players) {
+        const n = r.net as unknown as { role: string; caught: boolean; dive: number };
+        ap.set(id, { pos: r.mesh.position, role: n.role, caught: n.caught, dive: n.dive });
+      }
+      audioDirector.update({
+        now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
+        myDive: predictor.state.dive, players: ap,
+      });
+    }
     if (me) {
       const t = me.mesh.position;
       const pos = orbit.position({ x: t.x, y: t.y, z: t.z });
