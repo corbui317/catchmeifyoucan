@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -103,16 +103,13 @@ function resolve(map: MapDef, x: number, z: number): SpawnPoint {
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
   }
-  const limit = map.outerRadius - PLAYER_RADIUS;
-  const r = Math.hypot(p.x, p.z);
-  if (r > limit) p = { x: (p.x / r) * limit, z: (p.z / r) * limit };
-  return p;
+  return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
 
 /**
  * Advance one player by `dt` seconds on `map`. Pure: returns a new state.
  * Walls and the boundary push the player out (so they slide along them); ledges higher than
- * MAX_STEP_UP block the move on the blocked axis only. `y` is the feet height: it follows the
+ * MAX_STEP_UP anywhere under the player's body (not just its center) block the move on the blocked axis only. `y` is the feet height: it follows the
  * ground while grounded and is a ballistic arc while jumping.
  */
 export function stepPlayer(
@@ -167,7 +164,7 @@ export function stepPlayer(
   }
   const attempt = (mx: number, mz: number): SpawnPoint | null => {
     const p = resolve(map, s.x + mx, s.z + mz);
-    return groundHeight(map, p.x, p.z) - s.y > MAX_STEP_UP ? null : p;
+    return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };
   const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
   s.x = moved.x;
