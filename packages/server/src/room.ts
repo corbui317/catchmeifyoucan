@@ -9,6 +9,9 @@ import {
   PLAYER_STATE_KEYS,
   TICK_DT,
   TICK_RATE,
+  CHAT_RATE_LIMIT,
+  chatRecipients,
+  chatTextFromMessage,
   clampRoundSeconds,
   createPlayerState,
   pickChaser,
@@ -35,6 +38,7 @@ export class GameRoom extends Room<GameState> {
   private round: Round | undefined;
   /** Chaser's reported round-trip time (ms), untrusted; clamped when used. */
   private rtt = new Map<string, number>();
+  private chatTimes = new Map<string, number[]>();
   /** Players who have been chaser in the current rotation cycle. */
   private chased = new Set<string>();
   /** Overridable in tests so they need not wait out the real head start. */
@@ -50,6 +54,7 @@ export class GameRoom extends Room<GameState> {
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
     });
+    this.onMessage("chat", (client, message: unknown) => this.chat(client, message));
     this.onMessage("ping", (client, t: unknown) => client.send("pong", t));
     this.onMessage("latency", (client, ms: unknown) => {
       const n = Number(ms);
@@ -83,11 +88,35 @@ export class GameRoom extends Room<GameState> {
     this.state.players.delete(client.sessionId);
     this.queues.delete(client.sessionId);
     this.rtt.delete(client.sessionId);
+    this.chatTimes.delete(client.sessionId);
     if (this.round) this.applyEvents(this.round.removePlayer(client.sessionId));
     if (client.sessionId === this.state.hostId) {
       // Map preserves insertion order, so the first remaining player joined earliest.
       this.state.hostId = this.state.players.keys().next().value ?? "";
     }
+  }
+
+  /** Spectators: caught runners and mid-round joiners. */
+  private isSpectator(p: Player) {
+    return p.caught || p.role === "spectator";
+  }
+
+  /** Route a chat line. During a round, spectator chat stays among spectators. */
+  private chat(client: Client, message: unknown) {
+    const sender = this.state.players.get(client.sessionId);
+    const text = chatTextFromMessage(message);
+    if (!sender || !text) return;
+    const now = Date.now();
+    const recent = (this.chatTimes.get(client.sessionId) ?? []).filter((t) => now - t < CHAT_RATE_LIMIT.windowMs);
+    if (recent.length >= CHAT_RATE_LIMIT.messages) return;
+    recent.push(now);
+    this.chatTimes.set(client.sessionId, recent);
+    const phase = this.state.phase;
+    const inRound = phase === "headstart" || phase === "running";
+    const players = [...this.state.players.entries()].map(([id, p]) => ({ id, spectator: this.isSpectator(p) }));
+    const out = { from: client.sessionId, nickname: sender.nickname, color: sender.color, text, spectator: inRound && this.isSpectator(sender) };
+    const to = new Set(chatRecipients(client.sessionId, players, inRound));
+    for (const c of this.clients) if (to.has(c.sessionId)) c.send("chat", out);
   }
 
   /** Host starts a round from the lobby or after one ended: pick the chaser, spawn everyone. */

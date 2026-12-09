@@ -13,7 +13,9 @@ export class KeyboardMouseSource implements InputSource {
       t.addEventListener(type, fn);
       this.off.push(() => t.removeEventListener(type, fn));
     };
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     on(window, "keydown", (e) => {
+      if (typing(e)) return;
       this.keys.add(e.code);
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     });
