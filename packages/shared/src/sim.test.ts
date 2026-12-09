@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIVE_GROUND, DIVE_LUNGE, DIVE_NONE, NO_INPUT, SnapshotBuffer, TICK_DT, TICK_RATE, TUNING, Predictor,
   createPlayerState, sanitizeInput, stepPlayer, type PlayerInput, type PlayerState,
-  MAP_1, PLAYER_RADIUS, groundHeight, runnerSpawns, spawnState, type MapDef,
+  MAP_1, MAX_STEP_UP, PLAYER_RADIUS, groundHeight, runnerSpawns, spawnState, type MapDef,
 } from "./index";
 
 const inp = (o: Partial<PlayerInput> = {}): PlayerInput => ({ ...NO_INPUT, ...o });
@@ -334,3 +334,88 @@ describe("Map 1 spawns", () => {
   });
 });
 
+
+describe("body-aware ledges", () => {
+  const maxUnder = (x: number, z: number) => {
+    let m = groundHeight(MAP_1, x, z);
+    for (let i = 0; i < 360; i++) {
+      const a = (i / 360) * Math.PI * 2;
+      m = Math.max(m, groundHeight(MAP_1, x + Math.cos(a) * (PLAYER_RADIUS - 0.02), z + Math.sin(a) * (PLAYER_RADIUS - 0.02)));
+    }
+    return m;
+  };
+
+  it("never lets the body circle overlap higher ground when running at ring cliffs from any angle", () => {
+    for (let k = 0; k < 48; k++) {
+      const dir = (k / 48) * Math.PI * 2 + 0.013;
+      for (const sprint of [false, true]) {
+        let s = onGround(Math.cos(dir) * 8, Math.sin(dir) * 8);
+        for (let t = 0; t < TICK_RATE * 6; t++) {
+          s = stepPlayer(s, { moveX: Math.cos(dir), moveZ: Math.sin(dir), sprint });
+          // Airborne (e.g. dropping off a ramp's side) is not a clipping case.
+          if (s.vy === 0 && s.y === groundHeight(MAP_1, s.x, s.z)) expect(maxUnder(s.x, s.z) - s.y).toBeLessThanOrEqual(MAX_STEP_UP + 0.1);
+        }
+      }
+    }
+  });
+
+  it("keeps the body clear of a ramp flank", () => {
+    const r = MAP_1.ramps[0]!;
+    const side = r.width / 2 + 1;
+    const start = onGround(r.x - Math.sin(r.angle) * side, r.z + Math.cos(r.angle) * side);
+    let s = start;
+    for (let t = 0; t < TICK_RATE * 2; t++) {
+      s = stepPlayer(s, { moveX: Math.sin(r.angle), moveZ: -Math.cos(r.angle) });
+      expect(maxUnder(s.x, s.z) - s.y).toBeLessThanOrEqual(MAX_STEP_UP + 0.25);
+    }
+  });
+
+  it("still slides along a ring cliff at an angle", () => {
+    // Between ramps at 45°: run at the cliff diagonally, tangential motion must continue.
+    const a = Math.PI / 4;
+    let s = onGround(Math.cos(a) * 10, Math.sin(a) * 10);
+    const tx = -Math.sin(a);
+    const tz = Math.cos(a);
+    const before = s;
+    for (let t = 0; t < TICK_RATE; t++) {
+      s = stepPlayer(s, { moveX: Math.cos(a) * 0.5 + tx * 0.5, moveZ: Math.sin(a) * 0.5 + tz * 0.5 });
+    }
+    expect((s.x - before.x) * tx + (s.z - before.z) * tz).toBeGreaterThan(1);
+    expect(s.y).toBe(0);
+  });
+
+  it("still walks up every ramp", () => {
+    for (const r of MAP_1.ramps) {
+      const c = Math.cos(r.angle);
+      const sn = Math.sin(r.angle);
+      let s = onGround(r.x - c * (r.length / 2 + 0.5), r.z - sn * (r.length / 2 + 0.5));
+      s = { ...s, y: groundHeight(MAP_1, s.x, s.z) };
+      for (let t = 0; t < TICK_RATE * 3; t++) s = stepPlayer(s, { moveX: c, moveZ: sn });
+      expect(s.y).toBeCloseTo(r.highY, 5);
+    }
+  });
+
+  it("keeps player radius and catch distance unchanged", () => {
+    expect(PLAYER_RADIUS).toBe(0.5);
+    expect(TUNING.catchMargin).toBe(0.3);
+  });
+});
+
+describe("Map 1 border wall", () => {
+  it("is a real ring collider with a visible size", () => {
+    expect(MAP_1.border).toMatchObject({ innerRadius: MAP_1.outerRadius });
+    expect(MAP_1.border!.height).toBeGreaterThan(0);
+  });
+
+  it("keeps players inside from every direction, sliding along it", () => {
+    for (let k = 0; k < 24; k++) {
+      const dir = (k / 24) * Math.PI * 2;
+      const s = runMap(TICK_RATE * 10, { moveX: Math.cos(dir), moveZ: Math.sin(dir), sprint: true }, onGround(Math.cos(dir) * 26, Math.sin(dir) * 26));
+      expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(MAP_1.border!.innerRadius - PLAYER_RADIUS + 1e-6);
+    }
+    // Tangential run along the wall keeps moving.
+    const start = onGround(27.4, 0);
+    const end = runMap(TICK_RATE, { moveX: 0.3, moveZ: 1 }, start);
+    expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeGreaterThan(3);
+  });
+});
