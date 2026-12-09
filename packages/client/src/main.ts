@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, type MapDef,
+  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, groundHeight, type MapDef,
   type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
