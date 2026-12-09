@@ -8,6 +8,7 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
+import { setupChat } from "./chat";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -144,8 +145,15 @@ async function main() {
     refreshLobby();
   });
 
+  const chat = setupChat(room);
+
   setInterval(() => {
     const frame = input.read();
+    // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
+    if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
+      frame.moveX = 0;
+      frame.moveZ = 0;
+    }
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
