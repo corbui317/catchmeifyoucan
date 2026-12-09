@@ -1,13 +1,16 @@
 import { Room, type Client } from "@colyseus/core";
 import {
+  MAP_1,
   MAX_PLAYERS,
   PLAYER_STATE_KEYS,
   TICK_DT,
   TICK_RATE,
   clampRoundSeconds,
   createPlayerState,
+  runnerSpawn,
   sanitizeInput,
   sanitizeProfile,
+  spawnState,
   stepPlayer,
   type JoinOptions,
   type PlayerInput,
@@ -44,8 +47,11 @@ export class GameRoom extends Room<GameState> {
     const p = new Player();
     Object.assign(p, sanitizeProfile(options));
     if (!this.state.hostId) this.state.hostId = client.sessionId;
-    // Spread new players out a little so tabs don't overlap.
-    p.x = (this.clients.length - 1) * 2;
+    // Skeleton: everyone is a runner on the outer ring (roles come with the round loop).
+    const spawn = spawnState(runnerSpawn(MAP_1, this.clients.length - 1, this.maxClients));
+    p.x = spawn.x;
+    p.y = spawn.y;
+    p.z = spawn.z;
     this.state.players.set(client.sessionId, p);
     this.queues.set(client.sessionId, []);
   }
