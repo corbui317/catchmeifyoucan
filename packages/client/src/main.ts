@@ -16,11 +16,14 @@ import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
+import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
 import { controlsHint, showCharacter, showMinimap, showStamina } from "./hud-rules";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+const threatEl = document.getElementById("threat")!;
+let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
 const staminaFill = document.getElementById("stamina-fill")!;
 
@@ -232,6 +235,23 @@ async function main() {
         markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
       }
       drawMinimap(markers);
+    }
+    {
+      // Runner threat glow: direction toward the chaser relative to the camera, never position.
+      let target = 0;
+      let angle = 0;
+      const chaserP = [...players.values()].find((r) => r.net.role === "chaser" && r.last);
+      if (chaserP?.last && me?.last && showThreatGlow(role, myPlayer()?.caught ?? false, phase)) {
+        const g = threatGlow(orbit.yaw, me.last, chaserP.last);
+        target = g.intensity;
+        angle = g.angle;
+      }
+      threatShown = fadeToward(threatShown, target, dt);
+      if (target > 0) threatEl.dataset.angle = String(angle);
+      const a = Number(threatEl.dataset.angle ?? 0);
+      const anchor = glowAnchor(a);
+      threatEl.style.opacity = String(threatShown < 0.01 ? 0 : threatShown);
+      threatEl.style.background = `radial-gradient(ellipse 60% 60% at ${anchor.x * 100}% ${anchor.y * 100}%, rgba(255,20,20,0.85) 0%, rgba(255,20,20,0) 100%)`;
     }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
