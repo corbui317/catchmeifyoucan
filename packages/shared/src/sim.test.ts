@@ -10,7 +10,7 @@ const secs = (n: number) => Math.round(n * TICK_RATE);
 
 /** A big featureless disc, so tests of speed and stamina don't hit Map 1's rings and walls. */
 const OPEN: MapDef = {
-  name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
+  id: "open", defaultRoundSeconds: 180, name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
   outerRadius: 1000, runnerSpawnRadius: 10, chaserSpawn: { x: 0, z: 0 },
 };
 
@@ -56,6 +56,23 @@ describe("sprint and stamina", () => {
     const after = run(drained, secs(TUNING.staminaRefillDelay) + secs(0.5), {});
     expect(after.stamina).toBeCloseTo(drained.stamina + TUNING.staminaRefillPerSec * 0.5, 1);
     expect(run(drained, TICK_RATE * 20, {}).stamina).toBe(TUNING.staminaMax);
+  });
+  it("lasts 9 s from full, waits 1 s, then refills empty to full in 6 s", () => {
+    expect(1 / TUNING.staminaDrainPerSec).toBeCloseTo(9, 9);
+    expect(TUNING.staminaRefillDelay).toBe(1);
+    expect(TUNING.staminaMax / TUNING.staminaRefillPerSec).toBeCloseTo(6, 9);
+    expect(run(createPlayerState(), secs(8.9), { moveX: 1, sprint: true }).stamina).toBeGreaterThan(0);
+    const empty = run(createPlayerState(), secs(9) + 2, { moveX: 1, sprint: true });
+    expect(empty.stamina).toBe(0);
+    expect(run(empty, secs(1 + 3), {}).stamina).toBeCloseTo(0.5, 1);
+    expect(run(empty, secs(1 + 5.5), {}).stamina).toBeLessThan(1);
+    expect(run(empty, secs(1 + 6) + 2, {}).stamina).toBe(1);
+  });
+  it("sprints on partial stamina", () => {
+    const partial = run(createPlayerState(), secs(8), { moveX: 1, sprint: true });
+    expect(partial.stamina).toBeGreaterThan(0);
+    const x0 = partial.x;
+    expect(run(partial, 1, { moveX: 1, sprint: true }).x - x0).toBeCloseTo(TUNING.moveSpeed * TUNING.sprintMultiplier * TICK_DT, 5);
   });
   it("resets the refill delay when sprinting again", () => {
     let s = run(createPlayerState(), TICK_RATE, { moveX: 1, sprint: true });
@@ -138,7 +155,7 @@ describe("sanitizeInput", () => {
 describe("Predictor", () => {
   it("replays unacknowledged inputs on top of server state, matching the server exactly", () => {
     const inputs = Array.from({ length: 10 }, (_, n) => inp({ seq: n + 1, moveX: 1, sprint: n > 3 }));
-    const client = new Predictor(createPlayerState());
+    const client = new Predictor(createPlayerState(), MAP_1);
     let server = createPlayerState();
     for (const i of inputs) client.apply(i);
     for (const i of inputs.slice(0, 6)) server = stepPlayer(server, i);
@@ -149,7 +166,7 @@ describe("Predictor", () => {
     expect(client.state).toEqual(truth);
   });
   it("corrects to the server when it disagrees", () => {
-    const client = new Predictor(createPlayerState());
+    const client = new Predictor(createPlayerState(), MAP_1);
     client.apply(inp({ seq: 1, moveX: 1 }));
     client.apply(inp({ seq: 2, moveX: 1 }));
     const corrected = client.reconcile(createPlayerState({ x: -5 }), 1);

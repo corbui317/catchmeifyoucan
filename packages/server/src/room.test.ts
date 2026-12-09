@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
+import { MAP_1, MAPS, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -47,6 +48,61 @@ describe("rooms and lobby", () => {
     await b.leave();
     await room.waitForNextPatch();
     expect(hostId(room)).toBe(c.sessionId);
+  });
+
+  it("host picks the map in the lobby; it resets round length and is host-only", async () => {
+    const maps = MAPS as Record<string, MapDef>;
+    maps.maptest = { ...MAP_1, id: "maptest", defaultRoundSeconds: 300 };
+    try {
+      const room = await colyseus.createRoom("game", {});
+      const a = await colyseus.connectTo(room, { nickname: "Ann" });
+      const b = await colyseus.connectTo(room, { nickname: "Bob" });
+      expect(room.state.mapId).toBe("map1");
+      b.send("setMap", "maptest");
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      expect(room.state.mapId).toBe("map1");
+      a.send("setMap", "nonsense");
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      expect(room.state.mapId).toBe("map1");
+      a.send("setRoundLength", 90);
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      a.send("setMap", "maptest");
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      expect(room.state.mapId).toBe("maptest");
+      expect(room.state.roundSeconds).toBe(300);
+      a.send("setRoundLength", 120);
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      expect(room.state.roundSeconds).toBe(120);
+      a.send("setMap", "map1");
+      await room.waitForNextMessage();
+      await room.waitForNextPatch();
+      expect(room.state.roundSeconds).toBe(180);
+    } finally {
+      delete maps.maptest;
+    }
+  });
+
+  it("ignores map changes once a round has started", async () => {
+    const maps = MAPS as Record<string, MapDef>;
+    maps.maptest = { ...MAP_1, id: "maptest", defaultRoundSeconds: 300 };
+    try {
+      const room = (await colyseus.createRoom("game", {})) as Tweakable;
+      room.headStartSeconds = 0.1;
+      const a = await colyseus.connectTo(room, { nickname: "Ann" });
+      await colyseus.connectTo(room, { nickname: "Bob" });
+      a.send("start");
+      await until(() => room.state.phase !== "lobby");
+      a.send("setMap", "maptest");
+      await room.waitForNextMessage();
+      expect(room.state.mapId).toBe("map1");
+    } finally {
+      delete maps.maptest;
+    }
   });
 
   it("only the host can change round length, and others see it", async () => {

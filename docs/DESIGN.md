@@ -61,7 +61,7 @@ All players have:
 ## Information each side gets
 
 - **Runners:** hear nearby footsteps; a soft heartbeat speeds up as the chaser gets closer; see their own stamina. No markers on the chaser.
-- **Chaser:** a minimap showing every runner's live location all round; hears footsteps.
+- **Chaser:** a compass bar showing the direction of every free runner all round (no distances); hears footsteps.
 
 ## Camera
 
