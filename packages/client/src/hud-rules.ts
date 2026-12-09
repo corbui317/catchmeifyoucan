@@ -7,9 +7,15 @@ export function showMinimap(role: string, phase: string): boolean {
   return role === "chaser" && inRound(phase);
 }
 
-/** Anyone who can move (runner or chaser) sees their own stamina bar while a round is on. */
+/** Anyone who can move (runner or chaser) sees their own stamina ring while a round is on. */
 export function showStamina(role: string, phase: string): boolean {
   return (role === "runner" || role === "chaser") && inRound(phase);
+}
+
+/** The stamina ring: shown only to its owner, in play, and only while not full. Green fraction = stamina left. */
+export function staminaRing(role: string, phase: string, caught: boolean, stamina: number, max = 1): { visible: boolean; fraction: number } {
+  const fraction = Math.max(0, Math.min(1, stamina / max));
+  return { visible: showStamina(role, phase) && !caught && fraction < 1, fraction };
 }
 
 /** Mid-round joiners are not in play, so their characters are hidden until the next round. */

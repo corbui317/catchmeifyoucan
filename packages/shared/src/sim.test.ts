@@ -57,6 +57,23 @@ describe("sprint and stamina", () => {
     expect(after.stamina).toBeCloseTo(drained.stamina + TUNING.staminaRefillPerSec * 0.5, 1);
     expect(run(drained, TICK_RATE * 20, {}).stamina).toBe(TUNING.staminaMax);
   });
+  it("lasts 9 s from full, waits 1 s, then refills empty to full in 6 s", () => {
+    expect(1 / TUNING.staminaDrainPerSec).toBeCloseTo(9, 9);
+    expect(TUNING.staminaRefillDelay).toBe(1);
+    expect(TUNING.staminaMax / TUNING.staminaRefillPerSec).toBeCloseTo(6, 9);
+    expect(run(createPlayerState(), secs(8.9), { moveX: 1, sprint: true }).stamina).toBeGreaterThan(0);
+    const empty = run(createPlayerState(), secs(9) + 2, { moveX: 1, sprint: true });
+    expect(empty.stamina).toBe(0);
+    expect(run(empty, secs(1 + 3), {}).stamina).toBeCloseTo(0.5, 1);
+    expect(run(empty, secs(1 + 5.5), {}).stamina).toBeLessThan(1);
+    expect(run(empty, secs(1 + 6) + 2, {}).stamina).toBe(1);
+  });
+  it("sprints on partial stamina", () => {
+    const partial = run(createPlayerState(), secs(8), { moveX: 1, sprint: true });
+    expect(partial.stamina).toBeGreaterThan(0);
+    const x0 = partial.x;
+    expect(run(partial, 1, { moveX: 1, sprint: true }).x - x0).toBeCloseTo(TUNING.moveSpeed * TUNING.sprintMultiplier * TICK_DT, 5);
+  });
   it("resets the refill delay when sprinting again", () => {
     let s = run(createPlayerState(), TICK_RATE, { moveX: 1, sprint: true });
     s = run(s, secs(0.8), {});
