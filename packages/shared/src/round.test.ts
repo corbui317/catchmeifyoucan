@@ -166,7 +166,7 @@ describe("lag compensation", () => {
 
   it("end to end: with lag the chaser catches a fleeing runner sooner than without", () => {
     const OPEN: MapDef = {
-      name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
+      id: "open", defaultRoundSeconds: 180, name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
       outerRadius: 1000, runnerSpawnRadius: 10, chaserSpawn: { x: 0, z: 0 },
     };
     const ticksToCatch = (lagMs: number) => {

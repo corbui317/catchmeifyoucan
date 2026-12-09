@@ -30,3 +30,12 @@ export function sanitizeProfile(o: JoinOptions | undefined): { nickname: string;
   const hat = (HATS as readonly string[]).includes(String(o?.hat)) ? (o!.hat as Hat) : "none";
   return { nickname, color, hat };
 }
+
+/** Id of the map suggested for big groups (registered once that map exists). */
+export const BIG_MAP_ID = "map2";
+export const BIG_GROUP_SIZE = 6;
+
+/** Map the lobby suggests for `playerCount` players. Only a hint: it never switches the map. */
+export function suggestMapId(playerCount: number, available: readonly string[], fallback = "map1"): string {
+  return playerCount >= BIG_GROUP_SIZE && available.includes(BIG_MAP_ID) ? BIG_MAP_ID : fallback;
+}

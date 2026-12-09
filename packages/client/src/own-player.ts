@@ -1,4 +1,4 @@
-import { Predictor, TICK_DT, TUNING, type PlayerInput, type PlayerState } from "@catchme/shared";
+import { Predictor, type MapDef, TICK_DT, TUNING, type PlayerInput, type PlayerState } from "@catchme/shared";
 
 interface Vec3 {
   x: number;
@@ -25,9 +25,14 @@ export class OwnPlayer {
   /** Visual correction that decays to zero, so small server fixes don't snap. */
   readonly offset: Vec3 = { x: 0, y: 0, z: 0 };
 
-  constructor(initial: PlayerState) {
-    this.predictor = new Predictor(initial);
+  constructor(initial: PlayerState, map: MapDef) {
+    this.predictor = new Predictor(initial, map);
     this.prev = initial;
+  }
+
+  /** Switch the map prediction runs on (the host picked another in the lobby). */
+  setMap(map: MapDef) {
+    this.predictor.map = map;
   }
 
   /** The latest predicted state. */

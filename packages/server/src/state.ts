@@ -1,5 +1,5 @@
 import { Schema, MapSchema, defineTypes } from "@colyseus/schema";
-import { DEFAULT_ROUND_SECONDS } from "@catchme/shared";
+import { DEFAULT_MAP_ID, DEFAULT_ROUND_SECONDS } from "@catchme/shared";
 
 export class Player extends Schema {
   x = 0;
@@ -47,6 +47,8 @@ export class GameState extends Schema {
   players = new MapSchema<Player>();
   hostId = "";
   roundSeconds = DEFAULT_ROUND_SECONDS;
+  /** Id of the selected map (see MAPS in shared); host-set in the lobby. */
+  mapId = DEFAULT_MAP_ID;
   /** "lobby" | "headstart" | "running" | "ended". */
   phase = "lobby";
   chaserId = "";
@@ -63,6 +65,7 @@ defineTypes(GameState, {
   players: { map: Player },
   hostId: "string",
   roundSeconds: "number",
+  mapId: "string",
   phase: "string",
   chaserId: "string",
   headstartLeft: "number",
