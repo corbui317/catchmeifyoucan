@@ -1,11 +1,11 @@
+import { TICK_DT, TUNING } from "./config";
 import { MAP_1, groundHeight, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
 
-/** Server tick rate in Hz. Simulation always advances in steps of TICK_DT. */
-export const TICK_RATE = 30;
-export const TICK_DT = 1 / TICK_RATE;
+export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
-/** Base run speed in world units per second. */
-export const MOVE_SPEED = 6;
+// Back-compat aliases for the walking skeleton.
+export const MOVE_SPEED = TUNING.moveSpeed;
+export const ARENA_HALF_SIZE = TUNING.arenaHalfSize;
 
 /** Collision radius of a player in plan view. */
 export const PLAYER_RADIUS = 0.5;
@@ -15,23 +15,65 @@ export const MAX_STEP_UP = 0.5;
 
 /** One tick of player input. Axes are in -1..1; x is right, z is toward the camera/back. */
 export interface PlayerInput {
+  /** Monotonic sequence number, echoed back by the server for reconciliation. */
+  seq: number;
   moveX: number;
   moveZ: number;
+  sprint: boolean;
+  jump: boolean;
+  dive: boolean;
 }
 
-/** Player feet position. `y` follows the ground height under the player. */
+export const DIVE_NONE = 0;
+export const DIVE_LUNGE = 1;
+export const DIVE_GROUND = 2;
+
 export interface PlayerState {
   x: number;
   y: number;
   z: number;
+  /** Vertical velocity (units/s). */
+  vy: number;
+  stamina: number;
+  /** Seconds since the player last sprinted. */
+  sprintRest: number;
+  /** DIVE_NONE, DIVE_LUNGE or DIVE_GROUND. */
+  dive: number;
+  /** Seconds left in the current lunge / ground phase. */
+  diveTimer: number;
+  /** Seconds until another dive may start. */
+  diveCooldown: number;
+  /** Unit facing direction on the ground plane (last non-zero move input). */
+  faceX: number;
+  faceZ: number;
+  /** Per-player speed multiplier (1 normally, 1.1 for the chaser). */
+  speedMul: number;
 }
 
-export const NO_INPUT: PlayerInput = { moveX: 0, moveZ: 0 };
+/** Every PlayerState key, for copying into the network schema. */
+export const PLAYER_STATE_KEYS = [
+  "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "faceX", "faceZ", "speedMul",
+] as const satisfies readonly (keyof PlayerState)[];
+
+export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
 
 /** A player standing on the ground at a spawn point. */
 export function spawnState(p: SpawnPoint, map: MapDef = MAP_1): PlayerState {
-  return { x: p.x, y: groundHeight(map, p.x, p.z), z: p.z };
+  return createPlayerState({ x: p.x, y: groundHeight(map, p.x, p.z), z: p.z });
 }
+
+export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState {
+  return {
+    x: 0, y: 0, z: 0, vy: 0,
+    stamina: TUNING.staminaMax, sprintRest: 0,
+    dive: DIVE_NONE, diveTimer: 0, diveCooldown: 0,
+    faceX: 0, faceZ: -1,
+    speedMul: 1,
+    ...init,
+  };
+}
+
+const EPS = 1e-9;
 
 /** Clamp an untrusted input so diagonal movement is not faster and axes stay in range. */
 export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerInput {
@@ -44,7 +86,15 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
     x /= len;
     z /= len;
   }
-  return { moveX: x, moveZ: z };
+  const seq = Number(input?.seq);
+  return {
+    seq: Number.isFinite(seq) ? seq : 0,
+    moveX: x,
+    moveZ: z,
+    sprint: input?.sprint === true,
+    jump: input?.jump === true,
+    dive: input?.dive === true,
+  };
 }
 
 /** Keep a position inside the arena boundary and out of walls. */
@@ -62,27 +112,88 @@ function resolve(map: MapDef, x: number, z: number): SpawnPoint {
 /**
  * Advance one player by `dt` seconds on `map`. Pure: returns a new state.
  * Walls and the boundary push the player out (so they slide along them); ledges higher than
- * MAX_STEP_UP block the move on the blocked axis only.
+ * MAX_STEP_UP block the move on the blocked axis only. `y` is the feet height: it follows the
+ * ground while grounded and is a ballistic arc while jumping.
  */
 export function stepPlayer(
   state: PlayerState,
-  input: PlayerInput,
+  input: Partial<PlayerInput>,
   dt: number = TICK_DT,
   map: MapDef = MAP_1,
 ): PlayerState {
   const i = sanitizeInput(input);
-  const dx = i.moveX * MOVE_SPEED * dt;
-  const dz = i.moveZ * MOVE_SPEED * dt;
+  const s: PlayerState = { ...state };
+  const T = TUNING;
+  const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
+  const grounded = s.vy <= 0 && s.y <= groundHeight(map, s.x, s.z) + EPS;
 
-  const attempt = (mx: number, mz: number): PlayerState | null => {
-    const p = resolve(map, state.x + mx, state.z + mz);
-    const y = groundHeight(map, p.x, p.z);
-    return y - state.y > MAX_STEP_UP ? null : { x: p.x, y, z: p.z };
+  // --- dive phases ---
+  if (s.dive === DIVE_NONE) {
+    s.diveCooldown = Math.max(0, s.diveCooldown - dt);
+    if (i.dive && grounded && s.diveCooldown <= EPS) {
+      s.dive = DIVE_LUNGE;
+      s.diveTimer = T.diveLungeTime;
+    }
+  }
+
+  // --- horizontal movement ---
+  let vx = 0;
+  let vz = 0;
+  let sprinting = false;
+  if (s.dive === DIVE_LUNGE) {
+    const speed = T.moveSpeed * s.speedMul * T.diveSpeedMultiplier;
+    vx = s.faceX * speed;
+    vz = s.faceZ * speed;
+    s.diveTimer -= dt;
+    if (s.diveTimer <= EPS) {
+      s.dive = DIVE_GROUND;
+      s.diveTimer = T.diveGroundTime;
+    }
+  } else if (s.dive === DIVE_GROUND) {
+    s.diveTimer -= dt;
+    if (s.diveTimer <= EPS) {
+      s.dive = DIVE_NONE;
+      s.diveTimer = 0;
+      s.diveCooldown = T.diveCooldown;
+    }
+  } else if (wantsMove) {
+    sprinting = i.sprint && s.stamina > 0;
+    const speed = T.moveSpeed * s.speedMul * (sprinting ? T.sprintMultiplier : 1);
+    const len = Math.hypot(i.moveX, i.moveZ);
+    vx = i.moveX * speed;
+    vz = i.moveZ * speed;
+    s.faceX = i.moveX / len;
+    s.faceZ = i.moveZ / len;
+  }
+  const attempt = (mx: number, mz: number): SpawnPoint | null => {
+    const p = resolve(map, s.x + mx, s.z + mz);
+    return groundHeight(map, p.x, p.z) - s.y > MAX_STEP_UP ? null : p;
   };
+  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
+  s.x = moved.x;
+  s.z = moved.z;
 
-  const moved = attempt(dx, dz) ?? attempt(dx, 0) ?? attempt(0, dz);
-  if (moved) return moved;
-  // Fully blocked: stay put, but still resolve any existing overlap.
-  const p = resolve(map, state.x, state.z);
-  return { x: p.x, y: state.y, z: p.z };
+  // --- stamina ---
+  if (sprinting) {
+    s.stamina = Math.max(0, s.stamina - T.staminaDrainPerSec * dt);
+    s.sprintRest = 0;
+  } else {
+    s.sprintRest += dt;
+    if (s.sprintRest >= T.staminaRefillDelay - EPS) {
+      s.stamina = Math.min(T.staminaMax, s.stamina + T.staminaRefillPerSec * dt);
+    }
+  }
+
+  // --- vertical ---
+  const ground = groundHeight(map, s.x, s.z);
+  if (i.jump && grounded && s.dive === DIVE_NONE) s.vy = T.jumpVelocity;
+  if (s.vy > 0 || s.y > ground + EPS) {
+    s.vy -= T.gravity * dt;
+    s.y += s.vy * dt;
+  }
+  if (s.y <= ground + EPS && s.vy <= 0) {
+    s.y = ground;
+    s.vy = 0;
+  }
+  return s;
 }
