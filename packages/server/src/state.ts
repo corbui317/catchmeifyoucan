@@ -1,4 +1,5 @@
 import { Schema, MapSchema, defineTypes } from "@colyseus/schema";
+import { DEFAULT_ROUND_SECONDS } from "@catchme/shared";
 
 export class Player extends Schema {
   x = 0;
@@ -15,6 +16,9 @@ export class Player extends Schema {
   speedMul = 1;
   /** Last input seq the server applied, for client reconciliation. */
   lastSeq = 0;
+  nickname = "Player";
+  color = "#e6194b";
+  hat = "none";
 }
 defineTypes(Player, {
   x: "number", y: "number", z: "number", vy: "number",
@@ -22,9 +26,18 @@ defineTypes(Player, {
   dive: "number", diveTimer: "number", diveCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
   lastSeq: "number",
+  nickname: "string",
+  color: "string",
+  hat: "string",
 });
 
 export class GameState extends Schema {
   players = new MapSchema<Player>();
+  hostId = "";
+  roundSeconds = DEFAULT_ROUND_SECONDS;
 }
-defineTypes(GameState, { players: { map: Player } });
+defineTypes(GameState, {
+  players: { map: Player },
+  hostId: "string",
+  roundSeconds: "number",
+});
