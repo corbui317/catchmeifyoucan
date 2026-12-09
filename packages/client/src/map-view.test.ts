@@ -4,7 +4,9 @@ import { MAP_1, type MapDef } from "@catchme/shared";
 import { buildMapMeshes, CAMERA_FAR, type MapVisualProvider } from "./map-view";
 
 const tiny: MapDef = {
+  id: "tiny",
   name: "tiny",
+  defaultRoundSeconds: 60,
   rings: [
     { innerRadius: 0, outerRadius: 5, y: 0 },
     { innerRadius: 5, outerRadius: 9, y: 1 },

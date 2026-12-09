@@ -1,6 +1,7 @@
 import { Room, type Client } from "@colyseus/core";
 import {
-  MAP_1,
+  getMap,
+  isMapId,
   MAX_PLAYERS,
   MIN_PLAYERS,
   NO_INPUT,
@@ -52,6 +53,9 @@ export class GameRoom extends Room<GameState> {
     this.onMessage("setRoundLength", (client, seconds: unknown) => {
       if (client.sessionId === this.state.hostId) this.state.roundSeconds = clampRoundSeconds(seconds);
     });
+    this.onMessage("setMap", (client, id: unknown) => {
+      if (client.sessionId === this.state.hostId) this.setMap(id);
+    });
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
     });
@@ -77,7 +81,7 @@ export class GameRoom extends Room<GameState> {
     if (!this.state.hostId) this.state.hostId = client.sessionId;
     // Mid-round joiners spectate until the next round; otherwise stand on the outer ring.
     if (this.round && this.round.phase !== "ended") p.role = "spectator";
-    const spawn = spawnState(runnerSpawn(MAP_1, this.clients.length - 1, this.maxClients));
+    const spawn = spawnState(runnerSpawn(this.map, this.clients.length - 1, this.maxClients), this.map);
     p.x = spawn.x;
     p.y = spawn.y;
     p.z = spawn.z;
@@ -95,6 +99,30 @@ export class GameRoom extends Room<GameState> {
       // Map preserves insertion order, so the first remaining player joined earliest.
       this.state.hostId = this.state.players.keys().next().value ?? "";
     }
+  }
+
+  private get map() {
+    return getMap(this.state.mapId);
+  }
+
+  /**
+   * Host picks the map, lobby screens only. The round length resets to the map's default (the host
+   * can adjust it afterwards) and everyone is stood on the new map's outer ring.
+   */
+  private setMap(id: unknown) {
+    const phase = this.state.phase;
+    if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return;
+    this.state.mapId = id;
+    this.state.roundSeconds = clampRoundSeconds(this.map.defaultRoundSeconds);
+    let i = 0;
+    const count = Math.max(this.state.players.size, 1);
+    this.state.players.forEach((p) => {
+      const spawn = spawnState(runnerSpawn(this.map, i++, count), this.map);
+      p.x = spawn.x;
+      p.y = spawn.y;
+      p.z = spawn.z;
+      p.vy = 0;
+    });
   }
 
   /** Spectators: caught runners and mid-round joiners. */
@@ -128,7 +156,7 @@ export class GameRoom extends Room<GameState> {
     if (ids.length < MIN_PLAYERS) return;
     // Random first chaser, then everyone takes a turn before anyone repeats.
     const chaserId = pickChaser(ids, this.chased);
-    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds });
+    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds });
     this.state.chaserId = chaserId;
     this.state.winner = "";
     this.state.phase = this.round.phase;
@@ -205,7 +233,7 @@ export class GameRoom extends Room<GameState> {
       if (inRound && round.has(id)) return; // the round already moved this player
       // Lobby, ended screen and spectators: free movement unless knocked down.
       const cur = createPlayerState(Object.fromEntries(PLAYER_STATE_KEYS.map((k) => [k, p[k]])) as Partial<PlayerState>);
-      const next = stepPlayer(cur, p.caught || p.role === "spectator" ? { ...NO_INPUT, seq: input.seq } : input);
+      const next = stepPlayer(cur, p.caught || p.role === "spectator" ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.map);
       for (const k of PLAYER_STATE_KEYS) p[k] = next[k];
     });
   }

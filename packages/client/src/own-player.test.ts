@@ -7,7 +7,7 @@ const start = () => spawnState({ x: 0, z: 18 }, MAP_1);
 
 /** Client predicts each input at once; the server applies it `lagTicks` later and sends its state back. */
 function play(inputs: PlayerInput[], lagTicks: number, onFrame?: (own: OwnPlayer, now: number) => void) {
-  const own = new OwnPlayer(start());
+  const own = new OwnPlayer(start(), MAP_1);
   let server: PlayerState = start();
   const corrections: number[] = [];
   inputs.forEach((input, n) => {
@@ -36,7 +36,7 @@ describe("own player prediction", () => {
 
   it("does not jump when a matching server state arrives between ticks", () => {
     const inputs = run(20);
-    const own = new OwnPlayer(start());
+    const own = new OwnPlayer(start(), MAP_1);
     let server = start();
     for (let n = 0; n < inputs.length; n++) {
       own.tick(inputs[n]!, n * TICK_MS);
@@ -53,7 +53,7 @@ describe("own player prediction", () => {
   });
 
   it("smooths a small correction instead of snapping, without moving the drawn position at that instant", () => {
-    const own = new OwnPlayer(start());
+    const own = new OwnPlayer(start(), MAP_1);
     const inputs = run(5);
     inputs.forEach((i, n) => own.tick(i, n * TICK_MS));
     const t = 4 * TICK_MS + 10;
@@ -69,7 +69,7 @@ describe("own player prediction", () => {
   });
 
   it("snaps on a large correction (teleport to a spawn)", () => {
-    const own = new OwnPlayer(start());
+    const own = new OwnPlayer(start(), MAP_1);
     own.tick(run(1)[0]!, 0);
     own.onServerState(createPlayerState({ x: 0, z: 0 }), 1);
     expect(own.offset).toEqual({ x: 0, y: 0, z: 0 });
