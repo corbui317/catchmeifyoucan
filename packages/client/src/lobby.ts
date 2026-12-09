@@ -2,7 +2,9 @@ import { Client, type Room } from "colyseus.js";
 import {
   HATS,
   MAX_PLAYERS,
+  MAPS,
   MAX_ROUND_SECONDS,
+  suggestMapId,
   MIN_PLAYERS,
   MIN_ROUND_SECONDS,
   PLAYER_COLORS,
@@ -83,16 +85,19 @@ function describeError(e: unknown, joining: boolean): string {
 
 /** Live lobby list, link copy button, and host-only round length control. */
 export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
-  const state = room.state as { hostId: string; roundSeconds: number; phase: string; roundsPlayed: number };
+  const state = room.state as { hostId: string; roundSeconds: number; mapId: string; phase: string; roundsPlayed: number };
   const me = room.sessionId;
   lobby.style.display = "block";
   lobby.innerHTML = `
     <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
     <ul id="list"></ul>
     <button id="copy">Copy invite link</button>
+    <div id="mapline"><label>Map <select id="map">${Object.values(MAPS).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label> <span id="mapname"></span> <span id="mapsuggest"></span></div>
     <label>Round length (s) <input type="number" id="len" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" style="width:70px" /></label>
     <button id="start">Start round</button>
     <div id="hint"></div>`;
+  const mapSel = lobby.querySelector<HTMLSelectElement>("#map")!;
+  mapSel.addEventListener("change", () => room.send("setMap", mapSel.value));
   const len = lobby.querySelector<HTMLInputElement>("#len")!;
   lobby.querySelector("#copy")!.addEventListener("click", async (ev) => {
     const btn = ev.target as HTMLButtonElement;
@@ -122,6 +127,13 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
       .join("");
     if (document.activeElement !== len) len.value = String(state.roundSeconds);
     len.disabled = !isHost;
+    const current = MAPS[state.mapId];
+    mapSel.value = state.mapId;
+    mapSel.parentElement!.style.display = isHost ? "" : "none";
+    lobby.querySelector("#mapname")!.textContent = isHost ? "" : `Map: ${current?.name ?? state.mapId}`;
+    const suggested = suggestMapId(players.size, Object.keys(MAPS));
+    lobby.querySelector("#mapsuggest")!.textContent =
+      isHost && suggested !== state.mapId ? `(suggested for ${players.size} players: ${MAPS[suggested]?.name})` : "";
     const idle = state.phase === "lobby" || state.phase === "ended";
     lobby.style.display = idle ? "block" : "none"; // out of the way during a round
     const start = lobby.querySelector<HTMLButtonElement>("#start")!;

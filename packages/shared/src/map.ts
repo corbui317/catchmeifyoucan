@@ -43,7 +43,11 @@ export interface SpawnPoint {
 }
 
 export interface MapDef {
+  /** Registry id, e.g. "map1". */
+  id: string;
   name: string;
+  /** Round length the lobby falls back to when this map is picked. */
+  defaultRoundSeconds: number;
   rings: RingDef[];
   ramps: RampDef[];
   walls: WallDef[];
@@ -173,7 +177,9 @@ function buildBowlMap(): MapDef {
   }
 
   return {
+    id: "map1",
     name: "Map 1: the bowl",
+    defaultRoundSeconds: 180,
     rings,
     ramps,
     walls,
@@ -184,3 +190,15 @@ function buildBowlMap(): MapDef {
 }
 
 export const MAP_1: MapDef = buildBowlMap();
+
+/** Every playable map by id. A new map becomes pickable by adding it here. */
+export const MAPS: Readonly<Record<string, MapDef>> = { [MAP_1.id]: MAP_1 };
+export const DEFAULT_MAP_ID = MAP_1.id;
+
+/** The map for an id; unknown ids fall back to the default map. */
+export function getMap(id: string, maps: Readonly<Record<string, MapDef>> = MAPS): MapDef {
+  return maps[id] ?? maps[DEFAULT_MAP_ID] ?? MAP_1;
+}
+
+export const isMapId = (id: unknown, maps: Readonly<Record<string, MapDef>> = MAPS): id is string =>
+  typeof id === "string" && Object.prototype.hasOwnProperty.call(maps, id);
