@@ -5,3 +5,4 @@ export * from "./reconcile";
 export * from "./lobby";
 export * from "./map";
 export * from "./round";
+export * from "./scoring";
