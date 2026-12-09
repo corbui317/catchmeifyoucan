@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -167,8 +167,11 @@ export function stepPlayer(
     return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };
   const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
-  s.x = moved.x;
-  s.z = moved.z;
+  // A body left beside a cliff or ramp flank (after dropping off its side) is eased back out of it.
+  const eased = pushOffHighGround(map, moved.x, moved.z, s.y, PLAYER_RADIUS, MAX_STEP_UP);
+  const settled = resolve(map, eased.x, eased.z);
+  s.x = settled.x;
+  s.z = settled.z;
 
   // --- stamina ---
   if (sprinting) {
