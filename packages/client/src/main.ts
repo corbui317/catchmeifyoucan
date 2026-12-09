@@ -8,6 +8,7 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
+import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
 import { showMinimap, showStamina } from "./hud-rules";
@@ -150,6 +151,8 @@ async function main() {
     refreshLobby();
   });
 
+  const chat = setupChat(room);
+
   // Spectating: caught runners and mid-round joiners watch a remaining player, cycling with the button.
   const spectate = new SpectateTracker();
   let spectateButton: -1 | 0 | 1 = 0;
@@ -157,6 +160,11 @@ async function main() {
   setInterval(() => {
     const frame = input.read();
     spectateButton = frame.spectateCycle;
+    // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
+    if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
+      frame.moveX = 0;
+      frame.moveZ = 0;
+    }
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
