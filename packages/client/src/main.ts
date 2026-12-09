@@ -8,6 +8,9 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
+import { AudioEngine } from "./audio/engine";
+import { AudioDirector } from "./audio/director";
+import { mountVolumePanel } from "./audio/volume-panel";
 import { Character } from "./character";
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
@@ -19,6 +22,12 @@ import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 const hud = document.getElementById("hud")!;
 const staminaBar = document.getElementById("stamina")!;
 const staminaFill = document.getElementById("stamina-fill")!;
+
+// Browsers only allow audio after a user gesture.
+const audio = new AudioEngine();
+const audioDirector = new AudioDirector(audio);
+mountVolumePanel(audio);
+for (const ev of ["pointerdown", "keydown", "gamepadconnected"]) addEventListener(ev, () => audio.unlock());
 
 // --- scene ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -244,6 +253,18 @@ async function main() {
         markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
       }
       drawMinimap(markers);
+    }
+    {
+      const st = room.state as unknown as { phase: string; headstartLeft: number };
+      const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number }>();
+      for (const [id, r] of players) {
+        if (!r.last) continue;
+        ap.set(id, { pos: r.last, role: r.net.role, caught: r.net.caught, dive: r.net.dive });
+      }
+      audioDirector.update({
+        now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
+        myDive: predictor.state.dive, players: ap,
+      });
     }
     const target = (followed ?? me)?.last;
     if (target) {
