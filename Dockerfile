@@ -11,6 +11,9 @@ RUN npm run build -w @catchme/server
 
 
 FROM node:22-alpine
+# tini runs as PID 1 so the hang watchdog's SIGKILL reaches node (PID 1 ignores it) and the
+# container exits, letting the restart policy bring the server back.
+RUN apk add --no-cache tini
 WORKDIR /app
 ENV NODE_ENV=production PORT=2567
 COPY package.json package-lock.json ./
@@ -22,4 +25,5 @@ COPY --from=build /app/packages/server/dist packages/server/dist
 EXPOSE 2567
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:2567/health || exit 1
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "packages/server/dist/index.js"]
