@@ -19,6 +19,9 @@
       #countdown { position: fixed; top: 38%; left: 0; right: 0; text-align: center; color: #fff; font: bold 120px sans-serif; text-shadow: 0 4px 12px #000; pointer-events: none; }
       #result { position: fixed; top: 30%; left: 0; right: 0; text-align: center; color: #fff; font: bold 56px sans-serif; text-shadow: 0 4px 12px #000; pointer-events: none; }
       #dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+      #minimap { position: fixed; right: 12px; bottom: 12px; width: 180px; height: 180px; display: none; pointer-events: none; }
+      #stamina { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: 260px; height: 14px; background: #0008; border: 2px solid #fff; border-radius: 8px; overflow: hidden; display: none; pointer-events: none; }
+      #stamina-fill { height: 100%; width: 100%; background: #4cd964; }
       #lobby { position: fixed; top: 8px; right: 8px; background: #fffd; padding: 10px; border-radius: 8px; font: 14px sans-serif; min-width: 200px; display: none; }
       #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
       #lobby li { margin: 3px 0; }
@@ -31,6 +34,8 @@
     <div id="banner"></div>
     <div id="countdown"></div>
     <div id="result"></div>
+    <canvas id="minimap"></canvas>
+    <div id="stamina"><div id="stamina-fill"></div></div>
     <div id="panel"></div>
     <div id="lobby"></div>
     <script type="module" src="/src/main.ts"></script>

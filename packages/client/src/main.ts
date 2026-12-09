@@ -9,9 +9,13 @@ import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
 import { SpectateTracker, isSpectating } from "./spectate";
+import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
+import { showMinimap, showStamina } from "./hud-rules";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+const staminaBar = document.getElementById("stamina")!;
+const staminaFill = document.getElementById("stamina-fill")!;
 
 // --- scene ---
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -83,6 +87,7 @@ async function main() {
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
+  $(room.state).listen("roundsPlayed", refreshLobby);
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
@@ -185,7 +190,8 @@ async function main() {
         prev.z + (cur.z - prev.z) * a + offset.z,
       );
       me.mesh.scale.y = cur.dive === 2 ? 0.4 : 1;
-      if (!watching) hud.textContent = `stamina ${"█".repeat(Math.round(cur.stamina * 10)).padEnd(10, "░")}  WASD move, Shift sprint, Space jump, E dive`;
+      if (!watching) hud.textContent = "WASD move, Shift sprint, Space jump, E dive";
+      staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
     }
     for (const [id, r] of players) {
       if (id === myId) continue;
@@ -206,6 +212,20 @@ async function main() {
       hud.textContent = followed
         ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
         : "Nobody left to watch";
+    }
+    const phase = (room.state as { phase: string }).phase;
+    const role = myRole();
+    staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
+    const minimapOn = showMinimap(role, phase);
+    setMinimapVisible(minimapOn);
+    if (minimapOn) {
+      // Chaser only: every uncaught runner, live, at their interpolated position.
+      const markers: Marker[] = [];
+      for (const r of players.values()) {
+        if (r.net.role !== "runner" || r.net.caught) continue;
+        markers.push({ x: r.mesh.position.x, z: r.mesh.position.z, color: `#${r.material.color.getHexString()}` });
+      }
+      drawMinimap(markers);
     }
     if (me) {
       const t = (followed ?? me).mesh.position;
