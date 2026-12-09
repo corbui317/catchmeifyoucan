@@ -143,6 +143,33 @@ export function groundHeightUnderBody(map: MapDef, x: number, z: number, radius:
 
 const BODY_SAMPLES = 24;
 
+/**
+ * Nudge a circular body at height `y` away from ground higher than `y + maxStep` that its edge
+ * reaches (a cliff or ramp flank it ended up beside, e.g. after dropping off a ramp's side).
+ */
+export function pushOffHighGround(map: MapDef, x: number, z: number, y: number, radius: number, maxStep: number): SpawnPoint {
+  let px = x;
+  let pz = z;
+  for (let pass = 0; pass < 4; pass++) {
+    let sx = 0;
+    let sz = 0;
+    for (let i = 0; i < BODY_SAMPLES; i++) {
+      const a = (i / BODY_SAMPLES) * Math.PI * 2;
+      const cx = Math.cos(a);
+      const cz = Math.sin(a);
+      if (groundHeight(map, px + cx * radius, pz + cz * radius) - y > maxStep) {
+        sx += cx;
+        sz += cz;
+      }
+    }
+    const len = Math.hypot(sx, sz);
+    if (len < 1e-9) break;
+    px -= (sx / len) * 0.1;
+    pz -= (sz / len) * 0.1;
+  }
+  return { x: px, z: pz };
+}
+
 /** Runner spawn `index` of `count`, spread evenly around the outer ring. */
 export function runnerSpawn(map: MapDef, index: number, count: number): SpawnPoint {
   const a = (2 * Math.PI * index) / Math.max(1, count);
