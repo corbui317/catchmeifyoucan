@@ -1,0 +1,32 @@
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 8;
+export const DEFAULT_ROUND_SECONDS = 180;
+export const MIN_ROUND_SECONDS = 30;
+export const MAX_ROUND_SECONDS = 600;
+export const MAX_NICKNAME_LENGTH = 16;
+
+export const PLAYER_COLORS = [
+  "#e6194b", "#f58231", "#ffe119", "#3cb44b", "#42d4f4", "#4363d8", "#911eb4", "#f032e6",
+] as const;
+export const HATS = ["none", "cap", "tophat", "crown", "party"] as const;
+export type Hat = (typeof HATS)[number];
+
+export interface JoinOptions {
+  nickname?: string;
+  color?: string;
+  hat?: string;
+}
+
+export const clampRoundSeconds = (v: unknown): number => {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return DEFAULT_ROUND_SECONDS;
+  return Math.min(MAX_ROUND_SECONDS, Math.max(MIN_ROUND_SECONDS, n));
+};
+
+/** Untrusted join options to a safe profile. Empty nickname becomes "Player". */
+export function sanitizeProfile(o: JoinOptions | undefined): { nickname: string; color: string; hat: Hat } {
+  const nickname = String(o?.nickname ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_NICKNAME_LENGTH) || "Player";
+  const color = (PLAYER_COLORS as readonly string[]).includes(String(o?.color)) ? String(o?.color) : PLAYER_COLORS[0];
+  const hat = (HATS as readonly string[]).includes(String(o?.hat)) ? (o!.hat as Hat) : "none";
+  return { nickname, color, hat };
+}
