@@ -8,6 +8,7 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
+import { SpectateTracker, isSpectating } from "./spectate";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -48,7 +49,7 @@ addEventListener("resize", () => {
 interface Remote {
   mesh: THREE.Mesh;
   material: THREE.MeshStandardMaterial;
-  net: { role: string; caught: boolean };
+  net: { role: string; caught: boolean; nickname: string };
   buffer: SnapshotBuffer;
 }
 const players = new Map<string, Remote>();
@@ -144,8 +145,13 @@ async function main() {
     refreshLobby();
   });
 
+  // Spectating: caught runners and mid-round joiners watch a remaining player, cycling with the button.
+  const spectate = new SpectateTracker();
+  let spectateButton: -1 | 0 | 1 = 0;
+
   setInterval(() => {
     const frame = input.read();
+    spectateButton = frame.spectateCycle;
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
@@ -163,6 +169,12 @@ async function main() {
     offset.multiplyScalar(Math.exp(-TUNING.reconcileSmoothing * dt));
 
     const me = players.get(myId);
+    const watching = isSpectating((room.state as { phase: string }).phase, myPlayer());
+    let followed: Remote | undefined;
+    if (watching) {
+      const id = spectate.update([...players].map(([pid, r]) => [pid, r.net] as const), spectateButton, myId);
+      followed = id ? players.get(id) : undefined;
+    } else spectate.reset();
     if (me) {
       // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
       const a = Math.min(1, (now - lastTickAt) / (TICK_DT * 1000));
@@ -173,7 +185,7 @@ async function main() {
         prev.z + (cur.z - prev.z) * a + offset.z,
       );
       me.mesh.scale.y = cur.dive === 2 ? 0.4 : 1;
-      hud.textContent = `stamina ${"█".repeat(Math.round(cur.stamina * 10)).padEnd(10, "░")}  WASD move, Shift sprint, Space jump, E dive`;
+      if (!watching) hud.textContent = `stamina ${"█".repeat(Math.round(cur.stamina * 10)).padEnd(10, "░")}  WASD move, Shift sprint, Space jump, E dive`;
     }
     for (const [id, r] of players) {
       if (id === myId) continue;
@@ -190,8 +202,13 @@ async function main() {
       if (down) r.mesh.position.y -= 0.7;
     }
     renderRoundHud(room.state as never, myRole());
+    if (watching) {
+      hud.textContent = followed
+        ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
+        : "Nobody left to watch";
+    }
     if (me) {
-      const t = me.mesh.position;
+      const t = (followed ?? me).mesh.position;
       const pos = orbit.position({ x: t.x, y: t.y, z: t.z });
       camera.position.set(pos.x, pos.y, pos.z);
       camera.lookAt(t.x, t.y + 1.5, t.z);
