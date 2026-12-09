@@ -1,8 +1,9 @@
 import type { PlayerInput } from "@catchme/shared";
 
-/** Keyboard (WASD / arrows) to a per-tick input. Gamepad and mouse come in later tickets. */
+/** Keyboard (WASD / arrows, Shift sprint, Space jump, E / Ctrl dive) to a per-tick input. Gamepad and mouse come in later tickets. */
 export class KeyboardInput {
   private down = new Set<string>();
+  private seq = 0;
 
   constructor() {
     addEventListener("keydown", (e) => this.down.add(e.code));
@@ -10,11 +11,17 @@ export class KeyboardInput {
     addEventListener("blur", () => this.down.clear());
   }
 
+  /** Sample the keys into the next numbered input. */
   read(): PlayerInput {
-    const k = (c: string) => (this.down.has(c) ? 1 : 0);
+    const d = (...codes: string[]) => codes.some((c) => this.down.has(c));
+    const k = (...codes: string[]) => (d(...codes) ? 1 : 0);
     return {
-      moveX: k("KeyD") + k("ArrowRight") - k("KeyA") - k("ArrowLeft"),
-      moveZ: k("KeyS") + k("ArrowDown") - k("KeyW") - k("ArrowUp"),
+      seq: ++this.seq,
+      moveX: k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft"),
+      moveZ: k("KeyS", "ArrowDown") - k("KeyW", "ArrowUp"),
+      sprint: d("ShiftLeft", "ShiftRight"),
+      jump: d("Space"),
+      dive: d("KeyE", "ControlLeft", "ControlRight"),
     };
   }
 }

@@ -1,0 +1,50 @@
+/**
+ * All movement tuning lives here. Server and client import the same values,
+ * so a tweak changes both at once. Distances are world units, times seconds.
+ */
+export const TUNING = {
+  /** Server tick rate in Hz. Simulation always advances in steps of 1 / tickRate. */
+  tickRate: 30,
+
+  /** Base run speed (units/s). */
+  moveSpeed: 6,
+  /** Run speed multiplier while sprinting. */
+  sprintMultiplier: 1.6,
+  /** Speed multiplier the chaser gets (applied via PlayerState.speedMul). */
+  chaserSpeedMultiplier: 1.1,
+
+  /** Stamina is 0..staminaMax. */
+  staminaMax: 1,
+  /** Stamina lost per second of sprinting (full bar lasts ~3 s). */
+  staminaDrainPerSec: 1 / 3,
+  /** Seconds without sprinting before stamina starts refilling. */
+  staminaRefillDelay: 1,
+  /** Stamina regained per second once refilling (empty to full in ~2 s). */
+  staminaRefillPerSec: 0.5,
+
+  /** Upward speed at jump start (units/s). */
+  jumpVelocity: 8,
+  /** Downward acceleration (units/s^2). */
+  gravity: 24,
+
+  /** Dive lunge duration, speed as a multiple of run speed. */
+  diveLungeTime: 0.3,
+  diveSpeedMultiplier: 2.2,
+  /** Seconds lying on the ground after the lunge, unable to act. */
+  diveGroundTime: 0.7,
+  /** Seconds after getting up before another dive is allowed. */
+  diveCooldown: 0.5,
+
+  /** Half the side length of the (temporary) square play area. */
+  arenaHalfSize: 20,
+
+  /** Remote players are rendered this far in the past so there is always a snapshot to blend toward. */
+  interpolationDelayMs: 100,
+  /** Client snaps instead of smoothing when a server correction is larger than this (units). */
+  reconcileSnapDistance: 3,
+  /** Rate (1/s) at which the client's visual correction offset decays. */
+  reconcileSmoothing: 12,
+} as const;
+
+export const TICK_RATE = TUNING.tickRate;
+export const TICK_DT = 1 / TICK_RATE;
