@@ -38,20 +38,34 @@ export function inflate(box: Box, r: number): Box {
 }
 
 /**
+ * Anything the camera must not pass through. Every kind of solid surface (walls, border, ground,
+ * future shapes) implements this one interface.
+ */
+export interface Blocker {
+  /** Distance along ray (unit `dir`) at which a camera of `radius` first touches this, or null if none within `maxDist`. */
+  hit(origin: Vec3, dir: Vec3, maxDist: number, radius: number): number | null;
+}
+
+/** An axis-aligned box as a blocker. */
+export function boxBlocker(box: Box): Blocker {
+  return { hit: (origin, dir, maxDist, radius) => rayBoxDistance(origin, dir, inflate(box, radius), maxDist) };
+}
+
+/**
  * How far the camera may sit from `pivot` along unit direction `dir` (toward the camera)
- * without its near-plane clipping into any box. Boxes are inflated by `radius`.
+ * without its near-plane clipping into any blocker.
  */
 export function clampCameraDistance(
   pivot: Vec3,
   dir: Vec3,
   desired: number,
-  boxes: readonly Box[],
+  blockers: readonly Blocker[],
   radius: number,
   minDistance = 0,
 ): number {
   let dist = desired;
-  for (const b of boxes) {
-    const hit = rayBoxDistance(pivot, dir, inflate(b, radius), dist);
+  for (const b of blockers) {
+    const hit = b.hit(pivot, dir, dist, radius);
     if (hit !== null) dist = Math.min(dist, hit);
   }
   return Math.max(Math.min(minDistance, desired), dist);
