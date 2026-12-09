@@ -28,6 +28,17 @@ export function touching(a: Pos, b: Pos): boolean {
   return Math.hypot(a.x - b.x, a.z - b.z) <= reach && Math.abs(a.y - b.y) <= TUNING.catchHeight;
 }
 
+/**
+ * How far in the past the runners were, as the chaser saw them, when the server processes the chaser's
+ * input: the runners' state took half a round trip to reach the chaser and was drawn
+ * `interpolationDelayMs` late; the chaser's input then took the other half to come back and waited
+ * `queuedTicks` ticks in the server's input queue. Uncapped; `lagTicksFor` applies the cap.
+ */
+export function chaserViewLagMs(rttMs: number, queuedTicks = 0): number {
+  const rtt = Number.isFinite(rttMs) ? Math.max(0, rttMs) : 0;
+  return rtt + TUNING.interpolationDelayMs + Math.max(0, queuedTicks) * TICK_DT * 1000;
+}
+
 /** Ticks to rewind for a chaser seeing `lagMs` into the past, capped. */
 export function lagTicksFor(lagMs: number): number {
   const ms = Math.min(TUNING.lagCompCapMs, Math.max(0, Number.isFinite(lagMs) ? lagMs : 0));
@@ -96,6 +107,10 @@ export class Round {
   /** Seconds of running time elapsed (head start excluded), and when each runner was caught. */
   private elapsed = 0;
   private readonly caughtAt = new Map<string, number>();
+  /** Catches made this round; kept when a caught runner disconnects. */
+  private catches = 0;
+  /** True only when the round ended because the chaser caught the last free runner. */
+  private caughtEveryone = false;
   private readonly history = new PositionHistory();
   private readonly map: MapDef;
 
@@ -151,11 +166,14 @@ export class Round {
     for (const id of hits) {
       this.caught.add(id);
       this.caughtAt.set(id, this.elapsed);
+      this.catches++;
       events.push({ type: "caught", runnerId: id });
     }
     this.timeLeft = Math.max(0, this.timeLeft - TICK_DT);
-    if (this.alive.length === 0) this.end("chaser", events);
-    else if (this.timeLeft <= 1e-9) this.end("runners", events);
+    if (this.alive.length === 0) {
+      this.caughtEveryone = true;
+      this.end("chaser", events);
+    } else if (this.timeLeft <= 1e-9) this.end("runners", events);
     return events;
   }
 
@@ -164,6 +182,8 @@ export class Round {
     return {
       winner: this.winner ?? "none",
       chaserId: this.chaserId,
+      catches: this.catches,
+      caughtEveryone: this.caughtEveryone,
       runners: [...this.runners].map((id) => ({
         id,
         caught: this.caught.has(id),
@@ -172,7 +192,11 @@ export class Round {
     };
   }
 
-  /** A player disconnected. The chaser leaving ends the round with no winner; a runner is just removed. */
+  /**
+   * A player disconnected. The chaser leaving ends the round with no winner; a runner is just removed,
+   * and the chaser keeps any catch already made on them. If the last free runner leaves after a catch,
+   * the chaser wins, but without the catch-everyone bonus.
+   */
   removePlayer(id: string): RoundEvent[] {
     const events: RoundEvent[] = [];
     if (this.phase === "ended" || !this.states.has(id)) return events;
@@ -185,7 +209,7 @@ export class Round {
     this.runners.delete(id);
     this.caught.delete(id);
     this.caughtAt.delete(id);
-    if (this.alive.length === 0) this.end(this.caught.size > 0 ? "chaser" : "none", events);
+    if (this.alive.length === 0) this.end(this.catches > 0 ? "chaser" : "none", events);
     return events;
   }
 

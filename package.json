@@ -10,9 +10,11 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "build": "npm run build --workspaces --if-present",
-    "loadtest": "npm run start -w @catchme/loadtest --"
+    "loadtest": "npm run start -w @catchme/loadtest --",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "concurrently": "^9.1.0",
     "typescript": "~5.9.3",
     "vitest": "^3.2.7"

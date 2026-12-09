@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_1, NO_INPUT, type MapDef, PositionHistory, Round, TICK_RATE, TUNING, detectCatches, lagTicksFor, touching,
-  type PlayerInput, type RoundEvent,
+  MAP_1, NO_INPUT, type MapDef, PositionHistory, Round, TICK_RATE, TUNING, chaserViewLagMs, detectCatches, lagTicksFor, touching,
+  SCORING, scoreRound, type PlayerInput, type RoundEvent,
 } from "./index";
 
 const NONE = new Map<string, PlayerInput>();
@@ -142,6 +142,22 @@ describe("lag compensation", () => {
     expect(detectCatches(chaser, new Map([["r", far]]), h, 0)).toEqual([]);
   });
 
+  it("rewinds a full round trip plus interpolation delay plus queue wait", () => {
+    expect(chaserViewLagMs(100)).toBe(100 + TUNING.interpolationDelayMs);
+    expect(chaserViewLagMs(100, 2)).toBeCloseTo(100 + TUNING.interpolationDelayMs + (2 * 1000) / TICK_RATE);
+    expect(chaserViewLagMs(Number.NaN)).toBe(TUNING.interpolationDelayMs);
+    expect(chaserViewLagMs(-50, -3)).toBe(TUNING.interpolationDelayMs);
+  });
+
+  it("at 100 ms ping, catches a runner the chaser touched on screen 200 ms ago", () => {
+    // What the chaser saw is RTT (state over, input back) + interpolation delay old.
+    const seenTicksAgo = lagTicksFor(100 + TUNING.interpolationDelayMs);
+    const h = history(seenTicksAgo);
+    expect(detectCatches(chaser, new Map([["r", far]]), h, lagTicksFor(chaserViewLagMs(100)))).toEqual(["r"]);
+    // Rewinding only half the round trip (the old rule) misses that touch.
+    expect(detectCatches(chaser, new Map([["r", far]]), h, lagTicksFor(50 + TUNING.interpolationDelayMs))).toEqual([]);
+  });
+
   it("caps the rewind so a huge claimed lag gains nothing extra", () => {
     expect(lagTicksFor(10_000)).toBe(lagTicksFor(TUNING.lagCompCapMs));
     const h = history(lagTicksFor(TUNING.lagCompCapMs) + 6);
@@ -192,5 +208,38 @@ describe("disconnects", () => {
     Object.assign(b.states.get("r1")!, { x: c.x + 1, y: c.y, z: c.z });
     run(b, 1);
     expect(b.removePlayer("r2")).toContainEqual({ type: "ended", winner: "chaser" });
+  });
+});
+
+describe("disconnects and scoring", () => {
+  /** Round with r1 caught right after the head start; r2 (and r3) still free. */
+  function oneCaught(runners = ["r1", "r2"]) {
+    const r = newRound(30, runners);
+    skipHeadStart(r);
+    const c = r.states.get("c")!;
+    Object.assign(r.states.get("r1")!, { x: c.x + 1, y: c.y, z: c.z });
+    run(r, 1);
+    expect(r.caught.has("r1")).toBe(true);
+    return r;
+  }
+
+  it("the last free runner leaving gives no catch-everyone bonus", () => {
+    const r = oneCaught();
+    r.removePlayer("r2");
+    const o = r.outcome();
+    expect(o.winner).toBe("chaser");
+    expect(scoreRound(o).get("c")).toBe(SCORING.chaserPerCatch);
+  });
+
+  it("the chaser keeps a catch when the caught runner leaves", () => {
+    const r = oneCaught(["r1", "r2", "r3"]);
+    r.removePlayer("r1");
+    expect(r.outcome().catches).toBe(1);
+  });
+
+  it("catching every runner still earns the bonus", () => {
+    const r = oneCaught(["r1"]);
+    expect(r.winner).toBe("chaser");
+    expect(scoreRound(r.outcome()).get("c")).toBe(SCORING.chaserPerCatch + SCORING.chaserCatchAllBonus);
   });
 });

@@ -1,0 +1,41 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Fail the test on any uncaught error in the page (the render loop has no unit tests). */
+function watchErrors(page: Page, errors: string[]) {
+  page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
+}
+
+test("creates a room, joins it from a second page, and starts a round", async ({ browser }) => {
+  const errors: string[] = [];
+
+  const host = await (await browser.newContext()).newPage();
+  watchErrors(host, errors);
+  await host.goto("/");
+  await expect(host.locator("#panel h2")).toHaveText("Create a room");
+  await host.fill("#nick", "Host");
+  await host.click("#go");
+  await expect(host).toHaveURL(/#room=/);
+  await expect(host.locator("#count")).toHaveText("1");
+
+  const guest = await (await browser.newContext()).newPage();
+  watchErrors(guest, errors);
+  await guest.goto(host.url());
+  await expect(guest.locator("#panel h2")).toHaveText("Join room");
+  await guest.fill("#nick", "Guest");
+  await guest.click("#go");
+
+  for (const page of [host, guest]) {
+    await expect(page.locator("#count")).toHaveText("2");
+    await expect(page.locator("#list")).toContainText("Host");
+    await expect(page.locator("#list")).toContainText("Guest");
+  }
+
+  // The host starts a round: both pages leave the lobby and show a role banner.
+  await host.click("#start");
+  for (const page of [host, guest]) {
+    await expect(page.locator("#lobby")).toBeHidden();
+    await expect(page.locator("#banner")).toHaveText(/CHASER|Run!/);
+  }
+
+  expect(errors).toEqual([]);
+});
