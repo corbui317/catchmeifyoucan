@@ -81,7 +81,7 @@ function describeError(e: unknown, joining: boolean): string {
 
 /** Live lobby list, link copy button, and host-only round length control. */
 export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
-  const state = room.state as { hostId: string; roundSeconds: number };
+  const state = room.state as { hostId: string; roundSeconds: number; phase: string };
   const me = room.sessionId;
   lobby.style.display = "block";
   lobby.innerHTML = `
@@ -89,7 +89,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     <ul id="list"></ul>
     <button id="copy">Copy invite link</button>
     <label>Round length (s) <input type="number" id="len" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" style="width:70px" /></label>
-    <button id="start" disabled title="Starting rounds comes in a later update">Start</button>
+    <button id="start">Start round</button>
     <div id="hint"></div>`;
   const len = lobby.querySelector<HTMLInputElement>("#len")!;
   lobby.querySelector("#copy")!.addEventListener("click", async (ev) => {
@@ -101,6 +101,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
       prompt("Copy this link", linkFor(room.roomId));
     }
   });
+  lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
   len.addEventListener("change", () => room.send("setRoundLength", Number(len.value)));
 
   const refresh = () => {
@@ -114,7 +115,11 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
       .join("");
     if (document.activeElement !== len) len.value = String(state.roundSeconds);
     len.disabled = !isHost;
-    lobby.querySelector("#start")!.toggleAttribute("hidden", !isHost);
+    const idle = state.phase === "lobby" || state.phase === "ended";
+    lobby.style.display = idle ? "block" : "none"; // out of the way during a round
+    const start = lobby.querySelector<HTMLButtonElement>("#start")!;
+    start.toggleAttribute("hidden", !isHost);
+    start.disabled = players.size < MIN_PLAYERS;
     lobby.querySelector("#hint")!.textContent = players.size < MIN_PLAYERS ? `Need at least ${MIN_PLAYERS} players.` : "";
   };
   return refresh;

@@ -7,6 +7,7 @@ import {
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { buildMapMeshes } from "./map-view";
+import { renderRoundHud } from "./round-hud";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -46,6 +47,8 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   mesh: THREE.Mesh;
+  material: THREE.MeshStandardMaterial;
+  net: { role: string; caught: boolean };
   buffer: SnapshotBuffer;
 }
 const players = new Map<string, Remote>();
@@ -78,6 +81,22 @@ async function main() {
   const refreshLobby = renderLobby(room, lobbyPlayers);
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
+  $(room.state).listen("phase", refreshLobby);
+
+  // Ping so the server can lag-compensate catches for the chaser's view.
+  room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
+  setInterval(() => room.send("ping", performance.now()), 2000);
+  room.send("ping", performance.now());
+
+  const myRole = () => (room.state as { players: Map<string, { role: string }> }).players.get(myId)?.role ?? "";
+  const myPlayer = () => (room.state as { players: Map<string, { role: string; caught: boolean }> }).players.get(myId);
+  /** The server ignores input from these players, so don't predict movement either. */
+  const frozen = () => {
+    const st = room.state as { phase: string };
+    const me = myPlayer();
+    if (!me) return false;
+    return me.caught || me.role === "spectator" || (st.phase === "headstart" && me.role === "chaser");
+  };
 
   // Own player: predicted locally, corrected by the server.
   const predictor = new Predictor(createPlayerState());
@@ -94,14 +113,15 @@ async function main() {
     prev = after;
   }
 
-  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer, id: string) => {
+  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
-    const mesh = new THREE.Mesh(capsuleGeo, new THREE.MeshStandardMaterial({ color: p.color }));
+    const material = new THREE.MeshStandardMaterial({ color: p.color, transparent: true });
+    const mesh = new THREE.Mesh(capsuleGeo, material);
     mesh.position.set(p.x, 1 + p.y, p.z);
     scene.add(mesh);
     const buffer = new SnapshotBuffer();
-    players.set(id, { mesh, buffer });
+    players.set(id, { mesh, material, net: p, buffer });
     if (id === myId) {
       const initial = readState(p);
       predictor.state = initial;
@@ -128,7 +148,8 @@ async function main() {
     const frame = input.read();
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
-    const i = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
+    const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
+    const i = frozen() ? { seq, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false } : live;
     prev = predictor.state;
     predictor.apply(i);
     lastTickAt = performance.now();
@@ -159,6 +180,16 @@ async function main() {
       const pos = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
       if (pos) r.mesh.position.set(pos.x, 1 + pos.y, pos.z);
     }
+    for (const r of players.values()) {
+      const chaser = r.net.role === "chaser";
+      const down = r.net.caught;
+      r.material.emissive.set(chaser ? 0xff2200 : 0x000000);
+      r.material.opacity = down ? 0.45 : 1;
+      const s = chaser ? 1.25 : 1;
+      r.mesh.scale.set(s, down ? 0.3 : r === me ? r.mesh.scale.y : 1, s);
+      if (down) r.mesh.position.y -= 0.7;
+    }
+    renderRoundHud(room.state as never, myRole());
     if (me) {
       const t = me.mesh.position;
       const pos = orbit.position({ x: t.x, y: t.y, z: t.z });

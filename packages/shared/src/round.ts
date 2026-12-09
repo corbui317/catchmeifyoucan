@@ -1,0 +1,181 @@
+import { TICK_DT, TUNING } from "./config";
+import { MAP_1, runnerSpawn, type MapDef } from "./map";
+import {
+  NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
+  type PlayerInput, type PlayerState,
+} from "./sim";
+
+export type RoundPhase = "headstart" | "running" | "ended";
+/** Who won: the chaser, the surviving runners, or nobody (chaser left). */
+export type RoundWinner = "chaser" | "runners" | "none";
+
+export type RoundEvent =
+  | { type: "started" }
+  | { type: "caught"; runnerId: string }
+  | { type: "removed"; playerId: string }
+  | { type: "ended"; winner: RoundWinner };
+
+interface Pos {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Whether two players touch, with the chaser's forgiveness margin. */
+export function touching(a: Pos, b: Pos): boolean {
+  const reach = PLAYER_RADIUS * 2 + TUNING.catchMargin;
+  return Math.hypot(a.x - b.x, a.z - b.z) <= reach && Math.abs(a.y - b.y) <= TUNING.catchHeight;
+}
+
+/** Ticks to rewind for a chaser seeing `lagMs` into the past, capped. */
+export function lagTicksFor(lagMs: number): number {
+  const ms = Math.min(TUNING.lagCompCapMs, Math.max(0, Number.isFinite(lagMs) ? lagMs : 0));
+  return Math.round(ms / (TICK_DT * 1000));
+}
+
+/** Recent runner positions per tick, so a catch can be judged against what the chaser saw. */
+export class PositionHistory {
+  private frames: Map<string, Pos>[] = [];
+  private readonly max = lagTicksFor(TUNING.lagCompCapMs) + 2;
+
+  /** Record this tick's positions (call once per tick, after movement). */
+  record(positions: Map<string, Pos>) {
+    this.frames.push(new Map([...positions].map(([id, p]) => [id, { x: p.x, y: p.y, z: p.z }])));
+    if (this.frames.length > this.max) this.frames.shift();
+  }
+
+  /** Position of `id` `ticksAgo` ticks before the latest record (clamped to the oldest kept). */
+  at(id: string, ticksAgo: number): Pos | undefined {
+    const i = Math.max(0, this.frames.length - 1 - ticksAgo);
+    return this.frames[i]?.get(id);
+  }
+}
+
+/**
+ * Runners the chaser touches now, or touched where the chaser saw them `lagTicks` ago.
+ * Counting either favors the chaser, as designed.
+ */
+export function detectCatches(
+  chaser: Pos,
+  runners: Map<string, Pos>,
+  history: PositionHistory,
+  lagTicks: number,
+): string[] {
+  const out: string[] = [];
+  for (const [id, now] of runners) {
+    const past = history.at(id, lagTicks);
+    if (touching(chaser, now) || (past && touching(chaser, past))) out.push(id);
+  }
+  return out;
+}
+
+export interface RoundOptions {
+  chaserId: string;
+  runnerIds: string[];
+  /** Round length in seconds, counted after the head start. */
+  seconds: number;
+  /** Head start length; defaults to TUNING.headStartSeconds. */
+  headStartSeconds?: number;
+  map?: MapDef;
+}
+
+/**
+ * One round of tag, advanced by fixed ticks. Owns the authoritative state of everyone in the round.
+ * Phases: head start (chaser frozen) -> running (timer counts down) -> ended.
+ */
+export class Round {
+  phase: RoundPhase = "headstart";
+  winner: RoundWinner | undefined;
+  headstartLeft: number;
+  timeLeft: number;
+  readonly chaserId: string;
+  readonly states = new Map<string, PlayerState>();
+  readonly caught = new Set<string>();
+  private readonly runners = new Set<string>();
+  private readonly history = new PositionHistory();
+  private readonly map: MapDef;
+
+  constructor(opts: RoundOptions) {
+    this.map = opts.map ?? MAP_1;
+    this.chaserId = opts.chaserId;
+    this.timeLeft = opts.seconds;
+    this.headstartLeft = opts.headStartSeconds ?? TUNING.headStartSeconds;
+    this.states.set(opts.chaserId, { ...spawnState(this.map.chaserSpawn, this.map), speedMul: TUNING.chaserSpeedMultiplier });
+    opts.runnerIds.forEach((id, i) => {
+      this.runners.add(id);
+      this.states.set(id, spawnState(runnerSpawn(this.map, i, opts.runnerIds.length), this.map));
+    });
+  }
+
+  get alive(): string[] {
+    return [...this.runners].filter((id) => !this.caught.has(id));
+  }
+
+  has(id: string): boolean {
+    return this.states.has(id);
+  }
+
+  /**
+   * Advance one tick. `inputs` holds each player's input for this tick (absent = waiting).
+   * Frozen (chaser during head start) and caught players ignore their input. `chaserLagMs` is how
+   * far behind real time the chaser's screen is, for lag compensation.
+   */
+  step(inputs: Map<string, PlayerInput>, chaserLagMs = 0): RoundEvent[] {
+    const events: RoundEvent[] = [];
+    if (this.phase === "ended") return events;
+
+    for (const [id, state] of this.states) {
+      const input = inputs.get(id);
+      if (!input) continue;
+      const frozen = (this.phase === "headstart" && id === this.chaserId) || this.caught.has(id);
+      this.states.set(id, stepPlayer(state, frozen ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.map));
+    }
+    this.history.record(this.runnerPositions(this.alive));
+
+    if (this.phase === "headstart") {
+      this.headstartLeft = Math.max(0, this.headstartLeft - TICK_DT);
+      if (this.headstartLeft <= 1e-9) {
+        this.phase = "running";
+        events.push({ type: "started" });
+      }
+      return events;
+    }
+
+    const chaser = this.states.get(this.chaserId)!;
+    const hits = detectCatches(chaser, this.runnerPositions(this.alive), this.history, lagTicksFor(chaserLagMs));
+    for (const id of hits) {
+      this.caught.add(id);
+      events.push({ type: "caught", runnerId: id });
+    }
+    this.timeLeft = Math.max(0, this.timeLeft - TICK_DT);
+    if (this.alive.length === 0) this.end("chaser", events);
+    else if (this.timeLeft <= 1e-9) this.end("runners", events);
+    return events;
+  }
+
+  /** A player disconnected. The chaser leaving ends the round with no winner; a runner is just removed. */
+  removePlayer(id: string): RoundEvent[] {
+    const events: RoundEvent[] = [];
+    if (this.phase === "ended" || !this.states.has(id)) return events;
+    this.states.delete(id);
+    events.push({ type: "removed", playerId: id });
+    if (id === this.chaserId) {
+      this.end("none", events);
+      return events;
+    }
+    this.runners.delete(id);
+    this.caught.delete(id);
+    if (this.alive.length === 0) this.end(this.caught.size > 0 ? "chaser" : "none", events);
+    return events;
+  }
+
+  private end(winner: RoundWinner, events: RoundEvent[]) {
+    this.phase = "ended";
+    this.winner = winner;
+    events.push({ type: "ended", winner });
+  }
+
+  private runnerPositions(ids: string[]): Map<string, PlayerState> {
+    return new Map(ids.map((id) => [id, this.states.get(id) ?? createPlayerState()]));
+  }
+}

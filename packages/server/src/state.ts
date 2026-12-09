@@ -19,6 +19,10 @@ export class Player extends Schema {
   nickname = "Player";
   color = "#e6194b";
   hat = "none";
+  /** "" in the lobby, else "chaser", "runner" or "spectator" (joined mid-round). */
+  role = "";
+  /** Caught runners are knocked down and out of play until the next round. */
+  caught = false;
 }
 defineTypes(Player, {
   x: "number", y: "number", z: "number", vy: "number",
@@ -29,15 +33,31 @@ defineTypes(Player, {
   nickname: "string",
   color: "string",
   hat: "string",
+  role: "string",
+  caught: "boolean",
 });
 
 export class GameState extends Schema {
   players = new MapSchema<Player>();
   hostId = "";
   roundSeconds = DEFAULT_ROUND_SECONDS;
+  /** "lobby" | "headstart" | "running" | "ended". */
+  phase = "lobby";
+  chaserId = "";
+  /** Seconds of head start remaining (0 once running). */
+  headstartLeft = 0;
+  /** Seconds left on the round timer. */
+  timeLeft = 0;
+  /** "" until the round ends, then "chaser" | "runners" | "none". */
+  winner = "";
 }
 defineTypes(GameState, {
   players: { map: Player },
   hostId: "string",
   roundSeconds: "number",
+  phase: "string",
+  chaserId: "string",
+  headstartLeft: "number",
+  timeLeft: "number",
+  winner: "string",
 });
