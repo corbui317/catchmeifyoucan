@@ -2,8 +2,8 @@
 
 const inRound = (phase: string) => phase === "headstart" || phase === "running";
 
-/** The minimap (with live runner markers) is for the chaser only, while a round is on. */
-export function showMinimap(role: string, phase: string): boolean {
+/** The compass bar (with free-runner icons) is for the chaser only, while a round is on. */
+export function showCompass(role: string, phase: string): boolean {
   return role === "chaser" && inRound(phase);
 }
 
@@ -30,8 +30,65 @@ export function controlsHint(mouseCaptured: boolean): string {
     : "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
 }
 
-/** Map a world x/z to pixel coordinates on a square minimap of `size` px covering the arena. */
-export function worldToMinimap(x: number, z: number, outerRadius: number, size: number): { px: number; py: number } {
-  const k = size / 2 / outerRadius;
-  return { px: size / 2 + x * k, py: size / 2 + z * k };
+/** Total angular span of the compass bar, in radians (180°). */
+export const COMPASS_SPAN = Math.PI;
+
+export interface CompassMark {
+  /** Position along the bar, 0 (left end) to 1 (right end). */
+  t: number;
+  /** True when the runner is outside the span and pinned to an end as an arrow. */
+  pinned: boolean;
+}
+
+const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** Compass heading (radians clockwise from north = -z) of a camera with the given orbit yaw. */
+export const headingOfYaw = (yaw: number) => -yaw;
+
+/**
+ * Where a target sits on the compass bar for a camera `yaw` and a chaser at `from`.
+ * North is -z, east is +x. Out-of-span targets pin to the nearer end.
+ */
+export function compassMark(
+  yaw: number,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+): CompassMark {
+  const bearing = Math.atan2(to.x - from.x, -(to.z - from.z));
+  const rel = wrapPi(bearing - headingOfYaw(yaw));
+  const half = COMPASS_SPAN / 2;
+  if (Math.abs(rel) > half) return { t: rel < 0 ? 0 : 1, pinned: true };
+  return { t: 0.5 + rel / COMPASS_SPAN, pinned: false };
+}
+
+/** Bar position (0..1) of a cardinal direction for a camera `yaw`, or null if out of span. */
+export function cardinalMark(yaw: number, headingRad: number): number | null {
+  const rel = wrapPi(headingRad - headingOfYaw(yaw));
+  return Math.abs(rel) > COMPASS_SPAN / 2 ? null : 0.5 + rel / COMPASS_SPAN;
+}
+
+export interface CompassRunner {
+  role: string;
+  caught: boolean;
+  color: string;
+  x: number;
+  z: number;
+}
+
+export interface CompassIcon extends CompassMark {
+  color: string;
+}
+
+/** Icons to draw: free runners only, none unless the viewer is the chaser in a round. */
+export function compassIcons(
+  role: string,
+  phase: string,
+  yaw: number,
+  chaser: { x: number; z: number },
+  runners: CompassRunner[],
+): CompassIcon[] {
+  if (!showCompass(role, phase)) return [];
+  return runners
+    .filter((r) => r.role === "runner" && !r.caught)
+    .map((r) => ({ ...compassMark(yaw, chaser, r), color: r.color }));
 }
