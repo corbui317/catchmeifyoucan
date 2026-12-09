@@ -1,0 +1,19 @@
+/** Who sees which HUD element. Kept pure so the rules are testable. */
+
+const inRound = (phase: string) => phase === "headstart" || phase === "running";
+
+/** The minimap (with live runner markers) is for the chaser only, while a round is on. */
+export function showMinimap(role: string, phase: string): boolean {
+  return role === "chaser" && inRound(phase);
+}
+
+/** Anyone who can move (runner or chaser) sees their own stamina bar while a round is on. */
+export function showStamina(role: string, phase: string): boolean {
+  return (role === "runner" || role === "chaser") && inRound(phase);
+}
+
+/** Map a world x/z to pixel coordinates on a square minimap of `size` px covering the arena. */
+export function worldToMinimap(x: number, z: number, outerRadius: number, size: number): { px: number; py: number } {
+  const k = size / 2 / outerRadius;
+  return { px: size / 2 + x * k, py: size / 2 + z * k };
+}

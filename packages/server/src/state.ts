@@ -23,6 +23,10 @@ export class Player extends Schema {
   role = "";
   /** Caught runners are knocked down and out of play until the next round. */
   caught = false;
+  /** Total points this player has earned in this room. */
+  score = 0;
+  /** Points earned in the most recent round. */
+  lastRoundScore = 0;
 }
 defineTypes(Player, {
   x: "number", y: "number", z: "number", vy: "number",
@@ -35,6 +39,8 @@ defineTypes(Player, {
   hat: "string",
   role: "string",
   caught: "boolean",
+  score: "number",
+  lastRoundScore: "number",
 });
 
 export class GameState extends Schema {
@@ -50,6 +56,8 @@ export class GameState extends Schema {
   timeLeft = 0;
   /** "" until the round ends, then "chaser" | "runners" | "none". */
   winner = "";
+  /** Rounds finished in this room; 0 until the first scoreboard. */
+  roundsPlayed = 0;
 }
 defineTypes(GameState, {
   players: { map: Player },
@@ -60,4 +68,5 @@ defineTypes(GameState, {
   headstartLeft: "number",
   timeLeft: "number",
   winner: "string",
+  roundsPlayed: "number",
 });

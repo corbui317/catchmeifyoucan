@@ -1,4 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
+import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
@@ -92,6 +93,9 @@ export class Round {
   readonly states = new Map<string, PlayerState>();
   readonly caught = new Set<string>();
   private readonly runners = new Set<string>();
+  /** Seconds of running time elapsed (head start excluded), and when each runner was caught. */
+  private elapsed = 0;
+  private readonly caughtAt = new Map<string, number>();
   private readonly history = new PositionHistory();
   private readonly map: MapDef;
 
@@ -143,14 +147,29 @@ export class Round {
 
     const chaser = this.states.get(this.chaserId)!;
     const hits = detectCatches(chaser, this.runnerPositions(this.alive), this.history, lagTicksFor(chaserLagMs));
+    this.elapsed += TICK_DT;
     for (const id of hits) {
       this.caught.add(id);
+      this.caughtAt.set(id, this.elapsed);
       events.push({ type: "caught", runnerId: id });
     }
     this.timeLeft = Math.max(0, this.timeLeft - TICK_DT);
     if (this.alive.length === 0) this.end("chaser", events);
     else if (this.timeLeft <= 1e-9) this.end("runners", events);
     return events;
+  }
+
+  /** What happened this round, for scoring. Runners who disconnected are left out. */
+  outcome(): RoundOutcome {
+    return {
+      winner: this.winner ?? "none",
+      chaserId: this.chaserId,
+      runners: [...this.runners].map((id) => ({
+        id,
+        caught: this.caught.has(id),
+        survivedSeconds: this.caughtAt.get(id) ?? this.elapsed,
+      })),
+    };
   }
 
   /** A player disconnected. The chaser leaving ends the round with no winner; a runner is just removed. */
@@ -165,6 +184,7 @@ export class Round {
     }
     this.runners.delete(id);
     this.caught.delete(id);
+    this.caughtAt.delete(id);
     if (this.alive.length === 0) this.end(this.caught.size > 0 ? "chaser" : "none", events);
     return events;
   }

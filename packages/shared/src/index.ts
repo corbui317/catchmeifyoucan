@@ -6,3 +6,4 @@ export * from "./lobby";
 export * from "./map";
 export * from "./round";
 export * from "./chat";
+export * from "./scoring";
