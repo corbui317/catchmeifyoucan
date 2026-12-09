@@ -11,6 +11,8 @@ import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
 import { mountVolumePanel } from "./audio/volume-panel";
+import { DustView } from "./dust-view";
+import { shouldEmitDust } from "./dust";
 import { createCharacter, installGltfCharacter, type CharacterVisual } from "./character-provider";
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
@@ -145,6 +147,7 @@ async function main() {
     const r = players.get(id);
     if (r) {
       scene.remove(r.character.root);
+      dust.forget(id);
       r.character.dispose();
     }
     players.delete(id);
@@ -175,6 +178,7 @@ async function main() {
     delayed(() => room.send("input", live));
   }, TICK_DT * 1000);
 
+  const dust = new DustView(scene);
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000;
@@ -217,7 +221,9 @@ async function main() {
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
+      dust.emit(id, visible && shouldEmitDust({ speed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
+    dust.update(dt);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed
