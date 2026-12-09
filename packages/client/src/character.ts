@@ -166,7 +166,7 @@ export class CartoonCharacter implements CharacterVisual {
         const blue = hatMat(0x2255cc);
         add(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue);
         add(new THREE.CapsuleGeometry(0.05, 0.3, 4, 8), blue, 0, 0.02, -0.34, [1, 0.5, 1]);
-        g.children[1].rotation.z = Math.PI / 2;
+        g.children[1]!.rotation.z = Math.PI / 2;
         break;
       }
       case "tophat": {
