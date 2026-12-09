@@ -37,6 +37,16 @@ export interface WallDef {
   height: number;
 }
 
+/**
+ * A solid ring wall around the arena: the area from `innerRadius` outward is solid. Players are
+ * pushed back inside (so they slide along it) and it is drawn as a low rounded wall.
+ */
+export interface BorderWallDef {
+  innerRadius: number;
+  thickness: number;
+  height: number;
+}
+
 export interface SpawnPoint {
   x: number;
   z: number;
@@ -49,6 +59,8 @@ export interface MapDef {
   walls: WallDef[];
   /** Radius of the arena boundary; the last ring ends here. */
   outerRadius: number;
+  /** Ring wall at the boundary. Without one the boundary is still solid, just not drawn. */
+  border?: BorderWallDef;
   /** Radius at which runners are spread around the outer ring. */
   runnerSpawnRadius: number;
   chaserSpawn: SpawnPoint;
@@ -107,6 +119,29 @@ export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: numbe
   }
   return { x: wall.x + nu * c - nv * s, z: wall.z + nu * s + nv * c };
 }
+
+/** Push a circle back inside the map's border wall (or the bare boundary if it has no wall). */
+export function pushInsideBorder(map: MapDef, x: number, z: number, radius: number): SpawnPoint {
+  const limit = (map.border?.innerRadius ?? map.outerRadius) - radius;
+  const r = Math.hypot(x, z);
+  if (r <= limit) return { x, z };
+  return { x: (x / r) * limit, z: (z / r) * limit };
+}
+
+/**
+ * Highest ground under a circular body: the center and a ring of points on its edge. Used so a
+ * body can't overlap a ledge even when only its edge reaches it.
+ */
+export function groundHeightUnderBody(map: MapDef, x: number, z: number, radius: number): number {
+  let y = groundHeight(map, x, z);
+  for (let i = 0; i < BODY_SAMPLES; i++) {
+    const a = (i / BODY_SAMPLES) * Math.PI * 2;
+    y = Math.max(y, groundHeight(map, x + Math.cos(a) * radius, z + Math.sin(a) * radius));
+  }
+  return y;
+}
+
+const BODY_SAMPLES = 24;
 
 /** Runner spawn `index` of `count`, spread evenly around the outer ring. */
 export function runnerSpawn(map: MapDef, index: number, count: number): SpawnPoint {
@@ -178,6 +213,7 @@ function buildBowlMap(): MapDef {
     ramps,
     walls,
     outerRadius: ringEdges[2]!,
+    border: { innerRadius: ringEdges[2]!, thickness: 0.6, height: 1.2 },
     runnerSpawnRadius: 26.5,
     chaserSpawn: { x: 0, z: 0 },
   };
