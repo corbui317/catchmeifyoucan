@@ -23,7 +23,7 @@ describe("audio director footsteps", () => {
     for (let n = 0; n <= 20; n++) {
       const x = (n * STRIDE) / 4;
       const p: AudioPlayer = { pos: { x, y, z }, role: "runner", caught: false, dive: 0 };
-      director.update({ now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
+      director.update({ map: MAP_1, now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
     }
     expect(calls.filter((c) => c === "footstep").length).toBeGreaterThanOrEqual(4);
   });
@@ -34,7 +34,7 @@ describe("audio director footsteps", () => {
     const y = groundHeight(MAP_1, 0, 5) + 1;
     for (let n = 0; n <= 20; n++) {
       const p: AudioPlayer = { pos: { x: n, y, z: 5 }, role: "runner", caught: false, dive: 0 };
-      director.update({ now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
+      director.update({ map: MAP_1, now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
     }
     expect(calls).not.toContain("footstep");
   });

@@ -1,4 +1,4 @@
-import { MAP_1 } from "@catchme/shared";
+import type { MapDef } from "@catchme/shared";
 import { worldToMinimap } from "./hud-rules";
 
 const SIZE = 180;
@@ -16,8 +16,8 @@ export interface Marker {
 }
 
 /** Draw the arena outline and markers. Call only for the chaser; hide the canvas otherwise. */
-export function drawMinimap(markers: Marker[]) {
-  const R = MAP_1.outerRadius;
+export function drawMinimap(map: MapDef, markers: Marker[]) {
+  const R = map.outerRadius;
   ctx.clearRect(0, 0, SIZE, SIZE);
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.beginPath();
@@ -25,14 +25,14 @@ export function drawMinimap(markers: Marker[]) {
   ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,0.35)";
   ctx.lineWidth = 1;
-  for (const ring of MAP_1.rings) {
+  for (const ring of map.rings) {
     ctx.beginPath();
     ctx.arc(SIZE / 2, SIZE / 2, (ring.outerRadius / R) * (SIZE / 2), 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.strokeStyle = "rgba(255,255,255,0.7)";
   ctx.lineWidth = 2;
-  for (const w of MAP_1.walls) {
+  for (const w of map.walls) {
     const c = Math.cos(w.angle) * w.halfLength, s = Math.sin(w.angle) * w.halfLength;
     const a = worldToMinimap(w.x - c, w.z - s, R, SIZE), b = worldToMinimap(w.x + c, w.z + s, R, SIZE);
     ctx.beginPath();

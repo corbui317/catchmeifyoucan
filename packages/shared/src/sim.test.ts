@@ -10,7 +10,7 @@ const secs = (n: number) => Math.round(n * TICK_RATE);
 
 /** A big featureless disc, so tests of speed and stamina don't hit Map 1's rings and walls. */
 const OPEN: MapDef = {
-  name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
+  id: "open", defaultRoundSeconds: 180, name: "open", rings: [{ innerRadius: 0, outerRadius: 1000, y: 0 }], ramps: [], walls: [],
   outerRadius: 1000, runnerSpawnRadius: 10, chaserSpawn: { x: 0, z: 0 },
 };
 
@@ -138,7 +138,7 @@ describe("sanitizeInput", () => {
 describe("Predictor", () => {
   it("replays unacknowledged inputs on top of server state, matching the server exactly", () => {
     const inputs = Array.from({ length: 10 }, (_, n) => inp({ seq: n + 1, moveX: 1, sprint: n > 3 }));
-    const client = new Predictor(createPlayerState());
+    const client = new Predictor(createPlayerState(), MAP_1);
     let server = createPlayerState();
     for (const i of inputs) client.apply(i);
     for (const i of inputs.slice(0, 6)) server = stepPlayer(server, i);
@@ -149,7 +149,7 @@ describe("Predictor", () => {
     expect(client.state).toEqual(truth);
   });
   it("corrects to the server when it disagrees", () => {
-    const client = new Predictor(createPlayerState());
+    const client = new Predictor(createPlayerState(), MAP_1);
     client.apply(inp({ seq: 1, moveX: 1 }));
     client.apply(inp({ seq: 2, moveX: 1 }));
     const corrected = client.reconcile(createPlayerState({ x: -5 }), 1);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MAP_1, type MapDef } from "@catchme/shared";
+import { type MapDef } from "@catchme/shared";
 
 const RING_COLORS = [0xffd166, 0x06d6a0, 0x4cc9f0];
 const RAMP_COLOR = 0xef476f;
@@ -10,7 +10,7 @@ const RING_SEGMENTS = 24; // low-poly on purpose
 const flat = (color: number) => new THREE.MeshStandardMaterial({ color, flatShading: true });
 
 /** Build low-poly meshes for a map from the same data the simulation collides against. */
-export function buildMapMeshes(map: MapDef = MAP_1): THREE.Group {
+export function buildMapMeshes(map: MapDef): THREE.Group {
   const group = new THREE.Group();
 
   map.rings.forEach((ring, i) => {

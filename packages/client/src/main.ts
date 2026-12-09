@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, MAP_1, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
+  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, groundHeight, type MapDef,
   type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
@@ -40,13 +40,27 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
 
-// Camera collides with the map's walls (axis-aligned bounds of each oriented wall).
 const orbit = new OrbitCamera();
-for (const w of MAP_1.walls) {
-  const ex = Math.abs(Math.cos(w.angle)) * w.halfLength + Math.abs(Math.sin(w.angle)) * w.halfThickness;
-  const ez = Math.abs(Math.sin(w.angle)) * w.halfLength + Math.abs(Math.cos(w.angle)) * w.halfThickness;
-  const y = groundHeight(MAP_1, w.x, w.z);
-  orbit.colliders.push({ min: { x: w.x - ex, y: y - 1, z: w.z - ez }, max: { x: w.x + ex, y: y + w.height, z: w.z + ez } });
+/** The selected map; replaced by applyMap when the host picks another. */
+let currentMap: MapDef = getMap("");
+let mapMeshes: THREE.Group | undefined;
+/** Hooks run after the map changes (prediction etc. register here). */
+const onMapChange: Array<(map: MapDef) => void> = [];
+
+/** Swap meshes and camera colliders (axis-aligned bounds of each oriented wall) to `map`. */
+function applyMap(map: MapDef) {
+  currentMap = map;
+  orbit.colliders.length = 0;
+  for (const w of map.walls) {
+    const ex = Math.abs(Math.cos(w.angle)) * w.halfLength + Math.abs(Math.sin(w.angle)) * w.halfThickness;
+    const ez = Math.abs(Math.sin(w.angle)) * w.halfLength + Math.abs(Math.cos(w.angle)) * w.halfThickness;
+    const y = groundHeight(map, w.x, w.z);
+    orbit.colliders.push({ min: { x: w.x - ex, y: y - 1, z: w.z - ez }, max: { x: w.x + ex, y: y + w.height, z: w.z + ez } });
+  }
+  if (mapMeshes) scene.remove(mapMeshes);
+  mapMeshes = buildMapMeshes(map);
+  scene.add(mapMeshes);
+  for (const f of onMapChange) f(map);
 }
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
@@ -54,7 +68,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
-scene.add(buildMapMeshes());
+applyMap(currentMap);
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -118,7 +132,14 @@ async function main() {
 
   // Own player: predicted locally, corrected by the server. Never write predictions into `room.state`:
   // reconciliation reads the server's values from there.
-  const own = new OwnPlayer(createPlayerState());
+  const own = new OwnPlayer(createPlayerState(), currentMap);
+  onMapChange.push((m) => own.setMap(m));
+  const syncMap = () => applyMap(getMap((room.state as { mapId: string }).mapId));
+  syncMap();
+  $(room.state).listen("mapId", () => {
+    syncMap();
+    refreshLobby();
+  });
 
   $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
     lobbyPlayers.set(id, p);
@@ -206,7 +227,7 @@ async function main() {
         pos.set(s.x, s.y, s.z);
       }
       const speed = r.last && dt > 0 ? Math.hypot(pos.x - r.last.x, pos.z - r.last.z) / dt : 0;
-      const airborne = pos.y - groundHeight(MAP_1, pos.x, pos.z) > 0.15;
+      const airborne = pos.y - groundHeight(currentMap, pos.x, pos.z) > 0.15;
       r.last = { x: pos.x, y: pos.y, z: pos.z };
       r.phase = advancePhase(r.phase, speed, dt);
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
@@ -231,7 +252,7 @@ async function main() {
         if (r.net.role !== "runner" || r.net.caught || !r.last) continue;
         markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
       }
-      drawMinimap(markers);
+      drawMinimap(currentMap, markers);
     }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
@@ -242,7 +263,7 @@ async function main() {
       }
       audioDirector.update({
         now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
-        myDive: own.state.dive, players: ap,
+        map: currentMap, myDive: own.state.dive, players: ap,
       });
     }
     const target = (followed ?? me)?.last;
