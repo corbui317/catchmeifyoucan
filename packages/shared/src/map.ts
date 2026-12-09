@@ -37,6 +37,16 @@ export interface WallDef {
   height: number;
 }
 
+/**
+ * A solid ring wall around the arena: the area from `innerRadius` outward is solid. Players are
+ * pushed back inside (so they slide along it) and it is drawn as a low rounded wall.
+ */
+export interface BorderWallDef {
+  innerRadius: number;
+  thickness: number;
+  height: number;
+}
+
 export interface SpawnPoint {
   x: number;
   z: number;
@@ -53,6 +63,8 @@ export interface MapDef {
   walls: WallDef[];
   /** Radius of the arena boundary; the last ring ends here. */
   outerRadius: number;
+  /** Ring wall at the boundary. Without one the boundary is still solid, just not drawn. */
+  border?: BorderWallDef;
   /** Radius at which runners are spread around the outer ring. */
   runnerSpawnRadius: number;
   chaserSpawn: SpawnPoint;
@@ -110,6 +122,56 @@ export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: numbe
     nv = v;
   }
   return { x: wall.x + nu * c - nv * s, z: wall.z + nu * s + nv * c };
+}
+
+/** Push a circle back inside the map's border wall (or the bare boundary if it has no wall). */
+export function pushInsideBorder(map: MapDef, x: number, z: number, radius: number): SpawnPoint {
+  const limit = (map.border?.innerRadius ?? map.outerRadius) - radius;
+  const r = Math.hypot(x, z);
+  if (r <= limit) return { x, z };
+  return { x: (x / r) * limit, z: (z / r) * limit };
+}
+
+/**
+ * Highest ground under a circular body: the center and a ring of points on its edge. Used so a
+ * body can't overlap a ledge even when only its edge reaches it.
+ */
+export function groundHeightUnderBody(map: MapDef, x: number, z: number, radius: number): number {
+  let y = groundHeight(map, x, z);
+  for (let i = 0; i < BODY_SAMPLES; i++) {
+    const a = (i / BODY_SAMPLES) * Math.PI * 2;
+    y = Math.max(y, groundHeight(map, x + Math.cos(a) * radius, z + Math.sin(a) * radius));
+  }
+  return y;
+}
+
+const BODY_SAMPLES = 24;
+
+/**
+ * Nudge a circular body at height `y` away from ground higher than `y + maxStep` that its edge
+ * reaches (a cliff or ramp flank it ended up beside, e.g. after dropping off a ramp's side).
+ */
+export function pushOffHighGround(map: MapDef, x: number, z: number, y: number, radius: number, maxStep: number): SpawnPoint {
+  let px = x;
+  let pz = z;
+  for (let pass = 0; pass < 4; pass++) {
+    let sx = 0;
+    let sz = 0;
+    for (let i = 0; i < BODY_SAMPLES; i++) {
+      const a = (i / BODY_SAMPLES) * Math.PI * 2;
+      const cx = Math.cos(a);
+      const cz = Math.sin(a);
+      if (groundHeight(map, px + cx * radius, pz + cz * radius) - y > maxStep) {
+        sx += cx;
+        sz += cz;
+      }
+    }
+    const len = Math.hypot(sx, sz);
+    if (len < 1e-9) break;
+    px -= (sx / len) * 0.1;
+    pz -= (sz / len) * 0.1;
+  }
+  return { x: px, z: pz };
 }
 
 /** Runner spawn `index` of `count`, spread evenly around the outer ring. */
@@ -184,6 +246,7 @@ function buildBowlMap(): MapDef {
     ramps,
     walls,
     outerRadius: ringEdges[2]!,
+    border: { innerRadius: ringEdges[2]!, thickness: 0.6, height: 1.2 },
     runnerSpawnRadius: 26.5,
     chaserSpawn: { x: 0, z: 0 },
   };

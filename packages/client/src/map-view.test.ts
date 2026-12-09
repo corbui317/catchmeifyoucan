@@ -29,7 +29,7 @@ describe("map visuals", () => {
     for (const map of [MAP_1, tiny]) {
       const all = meshes(buildMapMeshes(map));
       const toon = all.filter((m) => m.material instanceof THREE.MeshToonMaterial);
-      expect(toon.length).toBe(map.rings.length + map.ramps.length + map.walls.length);
+      expect(toon.length).toBe(map.rings.length + map.ramps.length + map.walls.length + (map.border ? 1 : 0));
       // every toon mesh carries a back-face outline hull
       for (const m of toon) {
         expect(m.children.some((c) => c instanceof THREE.Mesh && (c.material as THREE.Material).side === THREE.BackSide)).toBe(true);
