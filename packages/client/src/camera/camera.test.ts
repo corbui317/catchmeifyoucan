@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampCameraDistance, inflate, rayBoxDistance, type Box } from "./collision";
+import { boxBlocker, clampCameraDistance, inflate, rayBoxDistance, type Box } from "./collision";
 import { CAMERA_RADIUS, OrbitCamera } from "./orbit";
 
 const wall: Box = { min: { x: -5, y: 0, z: 3 }, max: { x: 5, y: 4, z: 4 } };
@@ -18,21 +18,21 @@ describe("ray vs box", () => {
 
 describe("clampCameraDistance", () => {
   it("keeps the desired distance with clear space", () => {
-    expect(clampCameraDistance(origin, { x: 0, y: 0, z: -1 }, 7, [wall], 0.4)).toBe(7);
+    expect(clampCameraDistance(origin, { x: 0, y: 0, z: -1 }, 7, [boxBlocker(wall)], 0.4)).toBe(7);
   });
   it("pulls in short of a wall by the camera radius", () => {
-    expect(clampCameraDistance(origin, { x: 0, y: 0, z: 1 }, 7, [wall], 0.4)).toBeCloseTo(2.6);
+    expect(clampCameraDistance(origin, { x: 0, y: 0, z: 1 }, 7, [boxBlocker(wall)], 0.4)).toBeCloseTo(2.6);
   });
   it("stops at the wall even when it is closer than the camera radius", () => {
     const close: Box = { min: { x: -1, y: 0, z: 0.1 }, max: { x: 1, y: 4, z: 1 } };
-    expect(clampCameraDistance(origin, { x: 0, y: 0, z: 1 }, 7, [close], 0.4)).toBeCloseTo(0);
+    expect(clampCameraDistance(origin, { x: 0, y: 0, z: 1 }, 7, [boxBlocker(close)], 0.4)).toBeCloseTo(0);
   });
 });
 
 describe("OrbitCamera", () => {
   it("never places the camera inside a wall when backed against it, at any yaw", () => {
     const cam = new OrbitCamera();
-    cam.colliders = [wall];
+    cam.colliders = [boxBlocker(wall)];
     const target = { x: 0, y: 0, z: 2.5 };
     const grown = inflate(wall, CAMERA_RADIUS - 1e-6);
     for (let yaw = 0; yaw < Math.PI * 2; yaw += 0.1) {

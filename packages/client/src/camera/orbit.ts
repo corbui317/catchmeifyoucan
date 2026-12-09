@@ -1,4 +1,4 @@
-import { clampCameraDistance, type Box, type Vec3 } from "./collision";
+import { clampCameraDistance, type Blocker, type Vec3 } from "./collision";
 
 export const CAMERA_DISTANCE = 7;
 export const CAMERA_RADIUS = 0.4;
@@ -10,8 +10,8 @@ export class OrbitCamera {
   yaw = 0;
   pitch = 0.45;
   distance = CAMERA_DISTANCE;
-  /** Placeholder for real map geometry. */
-  colliders: Box[] = [];
+  /** Camera blockers of the current map (see `mapBlockers`). */
+  colliders: Blocker[] = [];
 
   look(dx: number, dy: number) {
     this.yaw -= dx;
