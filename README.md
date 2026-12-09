@@ -24,9 +24,17 @@ To point the client at a different server, set `VITE_SERVER_URL` (for example `w
 | `npm run typecheck` | Type-check every package |
 | `npm test` | Run Vitest |
 | `npm run build` | Build every package |
+| `npm run loadtest` | Run 8 bots through a full round and report server CPU, memory and bandwidth (see below) |
+
+## Load test
+
+`npm run loadtest` starts a local server, joins 8 bots to one room, plays a full round (default 60 s, bots chase, flee, sprint, jump, dive and chat) and prints server CPU, memory and bytes sent per second.
+Use `-- --url wss://host` for a remote server (CPU and memory then cover the whole server process), `-- --seconds 120` for a longer round, `-- --bots 4` for fewer bots.
+Bytes are WebSocket payload bytes counted at the bots.
 
 ## Layout
 
 - `packages/shared`: game rules and simulation, used by the server (and later client prediction)
 - `packages/server`: Node + Colyseus authoritative game server (with a `/health` endpoint)
 - `packages/client`: Vite + Three.js client
+- `packages/loadtest`: bot clients and the load test script
