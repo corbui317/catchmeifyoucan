@@ -35,6 +35,15 @@ export const TUNING = {
   /** Seconds after getting up before another dive is allowed. */
   diveCooldown: 0.5,
 
+  /** Seconds the chaser is frozen at the start of a round while runners scatter. */
+  headStartSeconds: 5,
+  /** Extra reach (units) added to touching distance so near misses still count for the chaser. */
+  catchMargin: 0.3,
+  /** Max height difference (units) between feet for a touch to count. */
+  catchHeight: 1.5,
+  /** Lag compensation never rewinds runners further back than this (ms). */
+  lagCompCapMs: 250,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 

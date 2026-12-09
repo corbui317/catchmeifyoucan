@@ -67,3 +67,113 @@ describe("rooms and lobby", () => {
     expect(room.state.roundSeconds).toBe(600);
   });
 });
+
+type Tweakable = GameRoom & { headStartSeconds: number };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(cond: () => boolean, ms = 3000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error("timed out waiting for condition");
+    await sleep(20);
+  }
+}
+
+async function roundRoom(n: number, headStart = 0.1) {
+  const room = (await colyseus.createRoom("game", {})) as unknown as Tweakable & { state: GameState };
+  room.headStartSeconds = headStart;
+  const clients = [];
+  for (let i = 0; i < n; i++) clients.push(await colyseus.connectTo(room, { nickname: `P${i}` }));
+  return { room, clients };
+}
+
+describe("round loop", () => {
+  it("only the host can start, needing two players", async () => {
+    const { room, clients } = await roundRoom(1);
+    clients[0]!.send("start");
+    await sleep(100);
+    expect(room.state.phase).toBe("lobby");
+    const b = await colyseus.connectTo(room, { nickname: "B" });
+    b.send("start");
+    await sleep(100);
+    expect(room.state.phase).toBe("lobby");
+    clients[0]!.send("start");
+    await until(() => room.state.phase !== "lobby");
+    expect(room.state.phase).toBe("headstart");
+  });
+
+  it("picks one chaser (with the speed bonus, in the center) and spreads runners out", async () => {
+    const { room, clients } = await roundRoom(4, 5);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    const chaser = room.state.players.get(room.state.chaserId)!;
+    expect(chaser.role).toBe("chaser");
+    expect(chaser.speedMul).toBeCloseTo(1.1);
+    expect(Math.hypot(chaser.x, chaser.z)).toBeLessThan(1);
+    const runners = [...room.state.players.values()].filter((p) => p.role === "runner");
+    expect(runners).toHaveLength(3);
+    for (const r of runners) expect(Math.hypot(r.x, r.z)).toBeGreaterThan(10);
+    expect(room.state.headstartLeft).toBeGreaterThan(0);
+  });
+
+  it("the head start ends and the timer starts running", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const t = room.state.timeLeft;
+    await sleep(200);
+    expect(room.state.timeLeft).toBeLessThan(t);
+  });
+
+  it("the chaser disconnecting ends the round with no winner", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaser = clients.find((c) => c.sessionId === room.state.chaserId)!;
+    await chaser.leave();
+    await until(() => room.state.phase === "ended");
+    expect(room.state.winner).toBe("none");
+  });
+
+  it("a runner disconnecting is removed and the round goes on", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const runner = clients.find((c) => c.sessionId !== room.state.chaserId)!;
+    await runner.leave();
+    await sleep(150);
+    expect(room.state.players.has(runner.sessionId)).toBe(false);
+    expect(room.state.phase).toBe("running");
+  });
+
+  it("a touch catches the runner and catching everyone ends the round for the chaser", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaser = room.state.players.get(room.state.chaserId)!;
+    const [id, runner] = [...room.state.players.entries()].find(([i]) => i !== room.state.chaserId)!;
+    // The round owns positions; put the runner next to the chaser as a stand-in for the chase.
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    Object.assign(round.states.get(id)!, { x: chaser.x + 1, y: chaser.y, z: chaser.z });
+    await until(() => room.state.phase === "ended");
+    expect(runner.caught).toBe(true);
+    expect(room.state.winner).toBe("chaser");
+  });
+
+  it("a mid-round joiner spectates, and the next round rotates the chaser", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const first = room.state.chaserId;
+    const late = await colyseus.connectTo(room, { nickname: "Late" });
+    expect(room.state.players.get(late.sessionId)?.role).toBe("spectator");
+    // End the round by running its timer out.
+    const round = (room as unknown as { round: { timeLeft: number } }).round;
+    round.timeLeft = 0.1;
+    await until(() => room.state.phase === "ended");
+    expect(room.state.winner).toBe("runners");
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.chaserId).not.toBe(first);
+    expect(room.state.players.get(late.sessionId)?.role).not.toBe("spectator");
+  });
+});
