@@ -15,12 +15,12 @@ export const TUNING = {
 
   /** Stamina is 0..staminaMax. */
   staminaMax: 1,
-  /** Stamina lost per second of sprinting (full bar lasts ~3 s). */
-  staminaDrainPerSec: 1 / 3,
+  /** Stamina lost per second of sprinting (full bar lasts 9 s). */
+  staminaDrainPerSec: 1 / 9,
   /** Seconds without sprinting before stamina starts refilling. */
   staminaRefillDelay: 1,
-  /** Stamina regained per second once refilling (empty to full in ~2 s). */
-  staminaRefillPerSec: 0.5,
+  /** Stamina regained per second once refilling (empty to full in 6 s). */
+  staminaRefillPerSec: 1 / 6,
 
   /** Upward speed at jump start (units/s). */
   jumpVelocity: 8,
