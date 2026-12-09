@@ -3,6 +3,7 @@ import { Client, getStateCallbacks } from "colyseus.js";
 import { ARENA_HALF_SIZE, TICK_DT } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
+import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
 
@@ -51,11 +52,6 @@ interface Remote {
 const players = new Map<string, Remote>();
 const capsuleGeo = new THREE.CapsuleGeometry(0.5, 1, 4, 12);
 
-function colorFor(id: string) {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return new THREE.Color().setHSL(h / 360, 0.7, 0.55);
-}
 
 // --- networking ---
 const serverUrl =
@@ -64,24 +60,35 @@ const input = new InputManager([new KeyboardMouseSource(renderer.domElement), ne
 
 async function main() {
   const client = new Client(serverUrl);
-  const room = await client.joinOrCreate("game");
+  const room = await enterRoom(client);
   // Schema is reflected from the server; keep client-side typing loose for now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const $: any = getStateCallbacks(room as any);
   hud.textContent = "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
+  const lobbyPlayers = new Map<string, LobbyPlayer>();
+  const refreshLobby = renderLobby(room, lobbyPlayers);
+  $(room.state).listen("hostId", refreshLobby);
+  $(room.state).listen("roundSeconds", refreshLobby);
 
-  $(room.state).players.onAdd((p: { x: number; z: number }, id: string) => {
-    const mesh = new THREE.Mesh(capsuleGeo, new THREE.MeshStandardMaterial({ color: colorFor(id) }));
+  $(room.state).players.onAdd((p: { x: number; z: number } & LobbyPlayer, id: string) => {
+    lobbyPlayers.set(id, p);
+    refreshLobby();
+    const mesh = new THREE.Mesh(capsuleGeo, new THREE.MeshStandardMaterial({ color: p.color }));
     mesh.position.set(p.x, 1, p.z);
     scene.add(mesh);
     const remote: Remote = { mesh, target: new THREE.Vector2(p.x, p.z) };
     players.set(id, remote);
-    $(p).onChange(() => remote.target.set(p.x, p.z));
+    $(p).onChange(() => {
+      remote.target.set(p.x, p.z);
+      refreshLobby();
+    });
   });
   $(room.state).players.onRemove((_: unknown, id: string) => {
     const r = players.get(id);
     if (r) scene.remove(r.mesh);
     players.delete(id);
+    lobbyPlayers.delete(id);
+    refreshLobby();
   });
 
   setInterval(() => {
