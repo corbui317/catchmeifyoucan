@@ -7,9 +7,11 @@ const port = Number(process.env.PORT ?? 2567);
 
 const httpServer = createServer((req, res) => {
   if (req.url === "/health") {
+    // cpuMs and rssBytes let the load test (and an operator) watch the process from outside.
+    const cpu = process.cpuUsage();
     res
-      .writeHead(200, { "content-type": "application/json" })
-      .end(JSON.stringify({ status: "ok", uptime: Math.round(process.uptime()) }));
+      .writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" })
+      .end(JSON.stringify({ status: "ok", uptime: Math.round(process.uptime()), cpuMs: (cpu.user + cpu.system) / 1000, rssBytes: process.memoryUsage().rss }));
     return;
   }
   res.writeHead(404).end();
