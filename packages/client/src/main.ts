@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, MAP_1, PLAYER_STATE_KEYS, Predictor, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
+  HATS, MAP_1, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
   type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
@@ -16,7 +16,8 @@ import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
-import { showMinimap, showStamina } from "./hud-rules";
+import { controlsHint, showCharacter, showMinimap, showStamina } from "./hud-rules";
+import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -95,7 +96,7 @@ async function main() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const $: any = getStateCallbacks(room as any);
   const myId = room.sessionId;
-  hud.textContent = "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
+  hud.textContent = controlsHint(false);
   const lobbyPlayers = new Map<string, LobbyPlayer>();
   const refreshLobby = renderLobby(room, lobbyPlayers);
   $(room.state).listen("hostId", refreshLobby);
@@ -108,30 +109,16 @@ async function main() {
   setInterval(() => room.send("ping", performance.now()), 2000);
   room.send("ping", performance.now());
 
-  const myRole = () => (room.state as { players: Map<string, { role: string }> }).players.get(myId)?.role ?? "";
-  const myPlayer = () => (room.state as { players: Map<string, { role: string; caught: boolean }> }).players.get(myId);
-  /** The server ignores input from these players, so don't predict movement either. */
-  const frozen = () => {
-    const st = room.state as { phase: string };
-    const me = myPlayer();
-    if (!me) return false;
-    return me.caught || me.role === "spectator" || (st.phase === "headstart" && me.role === "chaser");
-  };
+  // `players` is undefined until the first state patch arrives, which can be after the loops start.
+  // A throw inside the render loop would stop it for good, so these must not assume it exists.
+  const myPlayer = () => (room.state as { players?: Map<string, { role: string; caught: boolean }> }).players?.get(myId);
+  const myRole = () => myPlayer()?.role ?? "";
+  /** The server ignores movement from these players, so don't predict it either. */
+  const frozen = () => movementFrozen((room.state as { phase: string }).phase, myPlayer());
 
-  // Own player: predicted locally, corrected by the server.
-  const predictor = new Predictor(createPlayerState());
-  let prev = predictor.state;
-  let lastTickAt = performance.now();
-  const offset = new THREE.Vector3(); // visual correction, decays to zero so fixes don't snap
-
-  function onOwnServerState(p: NetPlayer) {
-    const before = predictor.state;
-    const after = predictor.reconcile(readState(p), p.lastSeq);
-    const dx = before.x - after.x, dy = before.y - after.y, dz = before.z - after.z;
-    if (Math.hypot(dx, dy, dz) > TUNING.reconcileSnapDistance) offset.set(0, 0, 0);
-    else offset.add(new THREE.Vector3(dx, dy, dz));
-    prev = after;
-  }
+  // Own player: predicted locally, corrected by the server. Never write predictions into `room.state`:
+  // reconciliation reads the server's values from there.
+  const own = new OwnPlayer(createPlayerState());
 
   $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
     lobbyPlayers.set(id, p);
@@ -141,16 +128,12 @@ async function main() {
     scene.add(character.root);
     const buffer = new SnapshotBuffer();
     players.set(id, { character, net: p, buffer, last: null, phase: 0, yaw: 0 });
-    if (id === myId) {
-      const initial = readState(p);
-      predictor.state = initial;
-      prev = initial;
-    }
+    if (id === myId) own.reset(readState(p));
     $(p).onChange(() => {
       refreshLobby();
       const snap = { ...readState(p), lastSeq: p.lastSeq };
       delayed(() => {
-        if (id === myId) onOwnServerState(snap);
+        if (id === myId) own.onServerState(snap, snap.lastSeq);
         else buffer.push({ t: performance.now(), x: snap.x, y: snap.y, z: snap.z });
       });
     });
@@ -183,41 +166,39 @@ async function main() {
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
-    const i = frozen() ? { seq, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false } : live;
-    prev = predictor.state;
-    predictor.apply(i);
-    lastTickAt = performance.now();
-    delayed(() => room.send("input", i));
+    // Predict a frozen player standing still, but always send the real input: the server decides
+    // when the freeze ends (e.g. the head start), and our view of the phase lags behind it.
+    own.tick(frozen() ? { seq, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false } : live, performance.now());
+    delayed(() => room.send("input", live));
   }, TICK_DT * 1000);
 
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000;
     last = now;
-    offset.multiplyScalar(Math.exp(-TUNING.reconcileSmoothing * dt));
+    own.decay(dt);
+    const phase = (room.state as { phase: string }).phase;
 
     const me = players.get(myId);
     const pos = new THREE.Vector3();
-    const watching = isSpectating((room.state as { phase: string }).phase, myPlayer());
+    const watching = isSpectating(phase, myPlayer());
     let followed: Remote | undefined;
     if (watching) {
       const id = spectate.update([...players].map(([pid, r]) => [pid, r.net] as const), spectateButton, myId);
       followed = id ? players.get(id) : undefined;
     } else spectate.reset();
     for (const [id, r] of players) {
+      const visible = showCharacter(r.net.role, phase);
+      r.character.root.visible = visible;
+      // Own player: prediction leads the server, so pose from it; everyone else from synced state.
+      let look = { dive: r.net.dive, faceX: r.net.faceX, faceZ: r.net.faceZ };
       if (id === myId) {
         // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
-        const a = Math.min(1, (now - lastTickAt) / (TICK_DT * 1000));
-        const cur = predictor.state;
-        pos.set(
-          prev.x + (cur.x - prev.x) * a + offset.x,
-          prev.y + (cur.y - prev.y) * a + offset.y,
-          prev.z + (cur.z - prev.z) * a + offset.z,
-        );
-        r.net.dive = cur.dive;
-        r.net.faceX = cur.faceX;
-        r.net.faceZ = cur.faceZ;
-        if (!watching) hud.textContent = "WASD move, Shift sprint, Space jump, E dive";
+        const p = own.renderPosition(performance.now());
+        pos.set(p.x, p.y, p.z);
+        const cur = own.state;
+        look = { dive: cur.dive, faceX: cur.faceX, faceZ: cur.faceZ };
+        if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement);
         staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
       } else {
         const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
@@ -228,19 +209,17 @@ async function main() {
       const airborne = pos.y - groundHeight(MAP_1, pos.x, pos.z) > 0.15;
       r.last = { x: pos.x, y: pos.y, z: pos.z };
       r.phase = advancePhase(r.phase, speed, dt);
-      const f = r.net;
-      if (Math.hypot(f.faceX, f.faceZ) > 0.01) r.yaw = Math.atan2(-f.faceX, -f.faceZ);
+      if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
-      r.character.applyPose(computePose({ speed, airborne, dive: r.net.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
+      r.character.applyPose(computePose({ speed, airborne, dive: look.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
     }
-    renderRoundHud(room.state as never, myRole());
+    renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed
         ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
         : "Nobody left to watch";
     }
-    const phase = (room.state as { phase: string }).phase;
     const role = myRole();
     staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
     const minimapOn = showMinimap(role, phase);
@@ -258,12 +237,12 @@ async function main() {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
       const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number }>();
       for (const [id, r] of players) {
-        if (!r.last) continue;
+        if (!r.last || !showCharacter(r.net.role, st.phase)) continue;
         ap.set(id, { pos: r.last, role: r.net.role, caught: r.net.caught, dive: r.net.dive });
       }
       audioDirector.update({
         now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
-        myDive: predictor.state.dive, players: ap,
+        myDive: own.state.dive, players: ap,
       });
     }
     const target = (followed ?? me)?.last;

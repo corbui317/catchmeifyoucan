@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { MAP_1, groundHeight } from "@catchme/shared";
+import { AudioDirector, type AudioPlayer } from "./director";
+import type { AudioEngine } from "./engine";
+import { STRIDE } from "./mix";
+
+function fakeEngine() {
+  const calls: string[] = [];
+  const rec = (name: string) => () => void calls.push(name);
+  const engine = {
+    footstep: rec("footstep"), dive: rec("dive"), catchSound: rec("catch"),
+    countdown: rec("countdown"), heartbeat: rec("heartbeat"),
+  } as unknown as AudioEngine;
+  return { engine, calls };
+}
+
+describe("audio director footsteps", () => {
+  it("plays footsteps for a player walking on the ground (positions are at the feet)", () => {
+    const { engine, calls } = fakeEngine();
+    const director = new AudioDirector(engine);
+    const z = 5;
+    const y = groundHeight(MAP_1, 0, z);
+    for (let n = 0; n <= 20; n++) {
+      const x = (n * STRIDE) / 4;
+      const p: AudioPlayer = { pos: { x, y, z }, role: "runner", caught: false, dive: 0 };
+      director.update({ now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
+    }
+    expect(calls.filter((c) => c === "footstep").length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("plays no footsteps while airborne", () => {
+    const { engine, calls } = fakeEngine();
+    const director = new AudioDirector(engine);
+    const y = groundHeight(MAP_1, 0, 5) + 1;
+    for (let n = 0; n <= 20; n++) {
+      const p: AudioPlayer = { pos: { x: n, y, z: 5 }, role: "runner", caught: false, dive: 0 };
+      director.update({ now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", p]]) });
+    }
+    expect(calls).not.toContain("footstep");
+  });
+});

@@ -12,6 +12,7 @@ import {
   CHAT_RATE_LIMIT,
   chatRecipients,
   chatTextFromMessage,
+  chaserViewLagMs,
   clampRoundSeconds,
   createPlayerState,
   pickChaser,
@@ -182,14 +183,18 @@ export class GameRoom extends Room<GameState> {
   /** Each tick consumes one queued input per player; players with no input wait (no free movement). */
   private tick() {
     const inputs = new Map<string, PlayerInput>();
+    /** Ticks each consumed input waited in its queue (about one arrives per tick). */
+    const waited = new Map<string, number>();
     for (const id of this.state.players.keys()) {
-      const input = this.queues.get(id)?.shift();
-      if (input) inputs.set(id, input);
+      const q = this.queues.get(id);
+      if (!q?.length) continue;
+      waited.set(id, q.length - 1);
+      inputs.set(id, q.shift()!);
     }
     const round = this.round;
     const inRound = round && round.phase !== "ended";
     if (round && inRound) {
-      const lagMs = (this.rtt.get(round.chaserId) ?? 0) / 2 + TUNING.interpolationDelayMs;
+      const lagMs = chaserViewLagMs(this.rtt.get(round.chaserId) ?? 0, waited.get(round.chaserId) ?? 0);
       const events = round.step(inputs, lagMs);
       this.applyEvents(events);
     }

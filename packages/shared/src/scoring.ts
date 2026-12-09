@@ -25,6 +25,13 @@ export interface RoundOutcome {
   chaserId: string;
   /** Runners still in the round at the end or caught; disconnected runners are not listed. */
   runners: RunnerOutcome[];
+  /** Catches the chaser made, including runners who were caught and then left. Defaults to caught `runners`. */
+  catches?: number;
+  /**
+   * Whether the chaser caught every runner (earns the bonus). Defaults to a chaser win with a catch;
+   * a round that ended because the last free runner disconnected is a chaser win but not this.
+   */
+  caughtEveryone?: boolean;
 }
 
 /** Chaser points: per catch, plus a bonus when the chaser caught everyone. */
@@ -42,8 +49,8 @@ export function runnerPoints(survivedSeconds: number, lastedWholeRound: boolean)
 export function scoreRound(o: RoundOutcome): Map<string, number> {
   const out = new Map<string, number>();
   if (o.winner === "none") return out;
-  const catches = o.runners.filter((r) => r.caught).length;
-  out.set(o.chaserId, chaserPoints(catches, o.winner === "chaser" && catches > 0));
+  const catches = o.catches ?? o.runners.filter((r) => r.caught).length;
+  out.set(o.chaserId, chaserPoints(catches, o.caughtEveryone ?? (o.winner === "chaser" && catches > 0)));
   for (const r of o.runners) out.set(r.id, runnerPoints(r.survivedSeconds, o.winner === "runners" && !r.caught));
   return out;
 }
