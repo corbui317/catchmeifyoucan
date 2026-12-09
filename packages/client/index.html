@@ -20,8 +20,8 @@
       #result { position: fixed; top: 30%; left: 0; right: 0; text-align: center; color: #fff; font: bold 56px sans-serif; text-shadow: 0 4px 12px #000; pointer-events: none; }
       #dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
       #compass { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); width: 480px; height: 44px; display: none; pointer-events: none; }
-      #stamina { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); width: 260px; height: 14px; background: #0008; border: 2px solid #fff; border-radius: 8px; overflow: hidden; display: none; pointer-events: none; }
-      #stamina-fill { height: 100%; width: 100%; background: #4cd964; }
+      #threat { position: fixed; inset: 0; opacity: 0; pointer-events: none; }
+      #stamina { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#4cd964 var(--p, 100%), #e5352b 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
       #lobby { position: fixed; top: 8px; right: 8px; background: #fffd; padding: 10px; border-radius: 8px; font: 14px sans-serif; min-width: 200px; display: none; }
       #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
       #lobby li { margin: 3px 0; }
@@ -44,8 +44,9 @@
     <div id="banner"></div>
     <div id="countdown"></div>
     <div id="result"></div>
+    <div id="threat"></div>
     <canvas id="compass"></canvas>
-    <div id="stamina"><div id="stamina-fill"></div></div>
+    <div id="stamina"></div>
     <div id="panel"></div>
     <div id="lobby"></div>
     <div id="volume"></div>

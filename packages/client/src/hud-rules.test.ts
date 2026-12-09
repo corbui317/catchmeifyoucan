@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlsHint, showCharacter, showCompass, showStamina, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -62,5 +62,19 @@ describe("hud rules", () => {
     expect(compassIcons("runner", "running", 0, o, runners)).toEqual([]);
     expect(compassIcons("spectator", "running", 0, o, runners)).toEqual([]);
     expect(compassIcons("chaser", "lobby", 0, o, runners)).toEqual([]);
+  });
+});
+
+describe("stamina ring", () => {
+  it("is hidden when full, caught, or not in play", () => {
+    expect(staminaRing("runner", "running", false, 1).visible).toBe(false);
+    expect(staminaRing("runner", "running", true, 0.5).visible).toBe(false);
+    expect(staminaRing("spectator", "running", false, 0.5).visible).toBe(false);
+    expect(staminaRing("runner", "lobby", false, 0.5).visible).toBe(false);
+  });
+  it("shows the green fraction for runner and chaser", () => {
+    expect(staminaRing("runner", "running", false, 0.25)).toEqual({ visible: true, fraction: 0.25 });
+    expect(staminaRing("chaser", "headstart", false, 0)).toEqual({ visible: true, fraction: 0 });
+    expect(staminaRing("runner", "running", false, -1).fraction).toBe(0);
   });
 });
