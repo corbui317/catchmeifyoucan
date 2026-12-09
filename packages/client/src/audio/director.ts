@@ -3,7 +3,7 @@ import type { AudioEngine } from "./engine";
 import { StepTracker, heartbeatInterval, positionalGain } from "./mix";
 
 export interface AudioPlayer {
-  /** Mesh centre position (feet are 1 unit lower). */
+  /** Feet position (the character's origin, same as the simulation's y). */
   pos: { x: number; y: number; z: number };
   role: string;
   caught: boolean;
@@ -48,8 +48,7 @@ export class AudioDirector {
         this.tracks.set(id, t);
       }
       const gain = positionalGain(dist(p));
-      const feetY = p.pos.y - 1;
-      const grounded = Math.abs(feetY - groundHeight(MAP_1, p.pos.x, p.pos.z)) < 0.15;
+      const grounded = Math.abs(p.pos.y - groundHeight(MAP_1, p.pos.x, p.pos.z)) < 0.15;
       const dive = id === f.myId ? f.myDive : p.dive;
       if (!p.caught && dive === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
       else if (p.caught || dive !== 0) t.steps.reset();

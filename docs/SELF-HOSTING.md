@@ -23,7 +23,7 @@ cp .env.example .env     # paste the token as TUNNEL_TOKEN
 docker compose up -d --build
 ```
 
-Both services use `restart: unless-stopped`, so they come back after a crash or reboot. Check status with `docker compose ps` (the server shows `healthy`) or `curl http://127.0.0.1:2567/health`.
+Both services use `restart: unless-stopped`, so they come back after a crash or reboot. If the server hangs instead of crashing, a watchdog inside it exits the process after 20 seconds without progress, so the same restart policy brings it back (Docker on its own would only mark it unhealthy). Check status with `docker compose ps` (the server shows `healthy`) or `curl http://127.0.0.1:2567/health`.
 
 ## 4. Point the client at the server
 

@@ -1,4 +1,4 @@
-import { formatClock, resultText } from "./round-text";
+import { formatClock, resultText, roleText as roleLine } from "./round-text";
 
 const banner = document.getElementById("banner")!;
 const countdown = document.getElementById("countdown")!;
@@ -13,12 +13,12 @@ export interface RoundView {
 }
 
 /** Draw countdown, timer, role hint, dimming and result for the current round state. */
-export function renderRoundHud(s: RoundView, role: string) {
+export function renderRoundHud(s: RoundView, role: string, caught = false) {
   const inRound = s.phase === "headstart" || s.phase === "running";
   const frozen = s.phase === "headstart" && role === "chaser";
   dim.style.opacity = frozen ? "0.85" : "0";
   countdown.textContent = s.phase === "headstart" ? String(Math.max(1, Math.ceil(s.headstartLeft))) : "";
-  const roleText = role === "chaser" ? "You are the CHASER" : role === "runner" ? "Run!" : role === "spectator" ? "Spectating" : "";
+  const roleText = roleLine(role, caught);
   banner.textContent =
     s.phase === "headstart"
       ? `${roleText}${role === "chaser" ? " (frozen while runners scatter)" : ""}`
