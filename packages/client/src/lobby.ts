@@ -16,6 +16,8 @@ export interface LobbyPlayer {
   nickname: string;
   color: string;
   hat: string;
+  score: number;
+  lastRoundScore: number;
 }
 
 /** Room id lives in the URL hash so a copied link is the invite. */
@@ -81,11 +83,11 @@ function describeError(e: unknown, joining: boolean): string {
 
 /** Live lobby list, link copy button, and host-only round length control. */
 export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
-  const state = room.state as { hostId: string; roundSeconds: number; phase: string };
+  const state = room.state as { hostId: string; roundSeconds: number; phase: string; roundsPlayed: number };
   const me = room.sessionId;
   lobby.style.display = "block";
   lobby.innerHTML = `
-    <b>Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
+    <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
     <ul id="list"></ul>
     <button id="copy">Copy invite link</button>
     <label>Round length (s) <input type="number" id="len" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" style="width:70px" /></label>
@@ -107,10 +109,15 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   const refresh = () => {
     const isHost = state.hostId === me;
     lobby.querySelector("#count")!.textContent = String(players.size);
-    lobby.querySelector("#list")!.innerHTML = [...players.entries()]
+    // Once a round has been played the lobby doubles as the scoreboard, best score first.
+    const scored = state.roundsPlayed > 0;
+    lobby.querySelector("#title")!.textContent = scored ? `Scoreboard (after round ${state.roundsPlayed})` : "Lobby";
+    const rows = [...players.entries()];
+    if (scored) rows.sort((a, b) => b[1].score - a[1].score);
+    lobby.querySelector("#list")!.innerHTML = rows
       .map(
         ([id, p]) =>
-          `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.nickname)}${p.hat !== "none" ? ` (${esc(p.hat)})` : ""}${id === state.hostId ? " ★host" : ""}${id === me ? " (you)" : ""}</li>`,
+          `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.nickname)}${p.hat !== "none" ? ` (${esc(p.hat)})` : ""}${id === state.hostId ? " ★host" : ""}${id === me ? " (you)" : ""}${scored ? ` — <b>${p.score}</b> pts${p.lastRoundScore ? ` (+${p.lastRoundScore})` : ""}` : ""}</li>`,
       )
       .join("");
     if (document.activeElement !== len) len.value = String(state.roundSeconds);
@@ -118,6 +125,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     const idle = state.phase === "lobby" || state.phase === "ended";
     lobby.style.display = idle ? "block" : "none"; // out of the way during a round
     const start = lobby.querySelector<HTMLButtonElement>("#start")!;
+    start.textContent = scored ? "Next round" : "Start round";
     start.toggleAttribute("hidden", !isHost);
     start.disabled = players.size < MIN_PLAYERS;
     lobby.querySelector("#hint")!.textContent = players.size < MIN_PLAYERS ? `Need at least ${MIN_PLAYERS} players.` : "";

@@ -11,7 +11,9 @@ import {
   TICK_RATE,
   clampRoundSeconds,
   createPlayerState,
+  pickChaser,
   runnerSpawn,
+  scoreRound,
   sanitizeInput,
   sanitizeProfile,
   spawnState,
@@ -33,7 +35,8 @@ export class GameRoom extends Room<GameState> {
   private round: Round | undefined;
   /** Chaser's reported round-trip time (ms), untrusted; clamped when used. */
   private rtt = new Map<string, number>();
-  private lastChaser = "";
+  /** Players who have been chaser in the current rotation cycle. */
+  private chased = new Set<string>();
   /** Overridable in tests so they need not wait out the real head start. */
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
@@ -93,10 +96,8 @@ export class GameRoom extends Room<GameState> {
     if (phase !== "lobby" && phase !== "ended") return;
     const ids = [...this.state.players.keys()];
     if (ids.length < MIN_PLAYERS) return;
-    // First round: random chaser. After that the role rotates to the next player in join order.
-    const prev = ids.indexOf(this.lastChaser);
-    const chaserId = prev >= 0 ? ids[(prev + 1) % ids.length]! : ids[Math.floor(Math.random() * ids.length)]!;
-    this.lastChaser = chaserId;
+    // Random first chaser, then everyone takes a turn before anyone repeats.
+    const chaserId = pickChaser(ids, this.chased);
     this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds });
     this.state.chaserId = chaserId;
     this.state.winner = "";
@@ -104,6 +105,7 @@ export class GameRoom extends Room<GameState> {
     this.state.players.forEach((p, id) => {
       p.role = id === chaserId ? "chaser" : "runner";
       p.caught = false;
+      p.lastRoundScore = 0;
       p.dive = 0;
       p.diveTimer = 0;
       p.vy = 0;
@@ -119,9 +121,21 @@ export class GameRoom extends Room<GameState> {
         if (p) p.caught = true;
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
+        this.awardScores();
       }
     }
     if (this.round) this.syncRound();
+  }
+
+  /** Add this round's points to each player's running score (persists while the room is open). */
+  private awardScores() {
+    for (const [id, points] of scoreRound(this.round!.outcome())) {
+      const p = this.state.players.get(id);
+      if (!p) continue;
+      p.lastRoundScore = points;
+      p.score += points;
+    }
+    this.state.roundsPlayed += 1;
   }
 
   /** Copy the round's authoritative numbers into the synced state. */
