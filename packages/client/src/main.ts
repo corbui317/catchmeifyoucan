@@ -15,14 +15,16 @@ import { createCharacter, installGltfCharacter, type CharacterVisual } from "./c
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
-import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
-import { controlsHint, showCharacter, showMinimap, showStamina } from "./hud-rules";
+import { drawCompass, setCompassVisible } from "./compass";
+import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
+import { controlsHint, compassIcons, showCharacter, showCompass, staminaRing } from "./hud-rules";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+const threatEl = document.getElementById("threat")!;
+let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
-const staminaFill = document.getElementById("stamina-fill")!;
 
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
@@ -179,6 +181,7 @@ async function main() {
     last = now;
     own.decay(dt);
     const phase = (room.state as { phase: string }).phase;
+    let ownStamina = 1;
 
     const me = players.get(myId);
     const pos = new THREE.Vector3();
@@ -200,7 +203,7 @@ async function main() {
         const cur = own.state;
         look = { dive: cur.dive, faceX: cur.faceX, faceZ: cur.faceZ };
         if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement);
-        staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
+        ownStamina = cur.stamina;
       } else {
         const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
         if (!s) continue;
@@ -222,17 +225,44 @@ async function main() {
         : "Nobody left to watch";
     }
     const role = myRole();
-    staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
-    const minimapOn = showMinimap(role, phase);
-    setMinimapVisible(minimapOn);
-    if (minimapOn) {
-      // Chaser only: every uncaught runner, live, at their rendered position.
-      const markers: Marker[] = [];
-      for (const r of players.values()) {
-        if (r.net.role !== "runner" || r.net.caught || !r.last) continue;
-        markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
+    const ring = staminaRing(role, phase, myPlayer()?.caught ?? false, ownStamina);
+    const ownPos = players.get(myId)?.last;
+    if (ring.visible && ownPos && !watching) {
+      // Screen-space ring beside the character: project a point to its right, so it follows the orbiting camera.
+      camera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const p = new THREE.Vector3(ownPos.x, ownPos.y + 1.2, ownPos.z).addScaledVector(right, 1.1).project(camera);
+      if (p.z < 1) {
+        staminaBar.style.display = "block";
+        staminaBar.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px)`;
+        staminaBar.style.setProperty("--p", `${ring.fraction * 100}%`);
+      } else staminaBar.style.display = "none";
+    } else staminaBar.style.display = "none";
+    const compassOn = showCompass(role, phase);
+    setCompassVisible(compassOn);
+    if (compassOn && me?.last) {
+      // Chaser only: free runners as icons at their bearing from the camera's facing.
+      const runners = [...players.values()]
+        .filter((r) => r.last)
+        .map((r) => ({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last!.x, z: r.last!.z }));
+      drawCompass(orbit.yaw, compassIcons(role, phase, orbit.yaw, me.last, runners));
+    }
+    {
+      // Runner threat glow: direction toward the chaser relative to the camera, never position.
+      let target = 0;
+      let angle = 0;
+      const chaserP = [...players.values()].find((r) => r.net.role === "chaser" && r.last);
+      if (chaserP?.last && me?.last && showThreatGlow(role, myPlayer()?.caught ?? false, phase)) {
+        const g = threatGlow(orbit.yaw, me.last, chaserP.last);
+        target = g.intensity;
+        angle = g.angle;
       }
-      drawMinimap(markers);
+      threatShown = fadeToward(threatShown, target, dt);
+      if (target > 0) threatEl.dataset.angle = String(angle);
+      const a = Number(threatEl.dataset.angle ?? 0);
+      const anchor = glowAnchor(a);
+      threatEl.style.opacity = String(threatShown < 0.01 ? 0 : threatShown);
+      threatEl.style.background = `radial-gradient(ellipse 60% 60% at ${anchor.x * 100}% ${anchor.y * 100}%, rgba(255,20,20,0.85) 0%, rgba(255,20,20,0) 100%)`;
     }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
