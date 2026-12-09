@@ -11,7 +11,7 @@ import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
 import { mountVolumePanel } from "./audio/volume-panel";
-import { Character } from "./character";
+import { createCharacter, installGltfCharacter, type CharacterVisual } from "./character-provider";
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
@@ -66,7 +66,7 @@ addEventListener("resize", () => {
 
 // --- players ---
 interface Remote {
-  character: Character;
+  character: CharacterVisual;
   net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number; nickname: string; color: string };
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
@@ -92,6 +92,7 @@ const readState = (p: NetPlayer): PlayerState =>
   createPlayerState(Object.fromEntries(PLAYER_STATE_KEYS.map((k) => [k, p[k]])) as Partial<PlayerState>);
 
 async function main() {
+  await installGltfCharacter(); // no-op (code-built model stays) unless a developer added public/models/character.glb
   const client = new Client(serverUrl);
   const room = await enterRoom(client);
   // Schema is reflected from the server; keep client-side typing loose for now.
@@ -125,7 +126,7 @@ async function main() {
   $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
-    const character = new Character(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
+    const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
     character.root.position.set(p.x, p.y, p.z);
     scene.add(character.root);
     const buffer = new SnapshotBuffer();
