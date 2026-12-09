@@ -82,6 +82,7 @@ async function main() {
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
+  $(room.state).listen("roundsPlayed", refreshLobby);
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
