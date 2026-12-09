@@ -177,3 +177,56 @@ describe("round loop", () => {
     expect(room.state.players.get(late.sessionId)?.role).not.toBe("spectator");
   });
 });
+
+describe("scoreboard and rotation", () => {
+  const timeOut = async (room: { state: GameState }) => {
+    (room as unknown as { round: { timeLeft: number } }).round.timeLeft = 0.1;
+    await until(() => room.state.phase === "ended");
+  };
+
+  it("scores a round when it ends and keeps totals across rounds", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaserId = room.state.chaserId;
+    await timeOut(room);
+    // Runners lasted the whole (short) round: 3 bonus each; the chaser caught nobody.
+    for (const [id, p] of room.state.players) {
+      expect(p.lastRoundScore).toBe(id === chaserId ? 0 : 3);
+      expect(p.score).toBe(p.lastRoundScore);
+    }
+    expect(room.state.roundsPlayed).toBe(1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const second = room.state.chaserId;
+    await timeOut(room);
+    expect(room.state.players.get(chaserId)!.score).toBe(3); // ran in round 2
+    expect(room.state.players.get(second)!.score).toBe(3); // ran in round 1
+    expect(room.state.roundsPlayed).toBe(2);
+  });
+
+  it("scores the chaser for catches and the catch-all bonus", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaser = room.state.players.get(room.state.chaserId)!;
+    const [id] = [...room.state.players.keys()].filter((k) => k !== room.state.chaserId);
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    Object.assign(round.states.get(id!)!, { x: chaser.x + 1, y: chaser.y, z: chaser.z });
+    await until(() => room.state.phase === "ended");
+    expect(chaser.lastRoundScore).toBe(1 + 3);
+    expect(room.state.players.get(id!)!.lastRoundScore).toBe(0);
+  });
+
+  it("rotates the chaser through every player before repeating", async () => {
+    const { room, clients } = await roundRoom(3, 0.05);
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      clients[0]!.send("start");
+      await until(() => room.state.phase === "running");
+      seen.push(room.state.chaserId);
+      await timeOut(room);
+    }
+    expect(new Set(seen).size).toBe(3);
+  });
+});
