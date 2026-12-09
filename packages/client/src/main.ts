@@ -6,7 +6,7 @@ import {
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
-import { buildMapMeshes } from "./map-view";
+import { buildMapMeshes, CAMERA_FAR } from "./map-view";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
@@ -40,7 +40,7 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, CAMERA_FAR);
 
 // Camera collides with the map's walls (axis-aligned bounds of each oriented wall).
 const orbit = new OrbitCamera();
