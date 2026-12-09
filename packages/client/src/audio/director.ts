@@ -1,0 +1,81 @@
+import { groundHeight, MAP_1 } from "@catchme/shared";
+import type { AudioEngine } from "./engine";
+import { StepTracker, heartbeatInterval, positionalGain } from "./mix";
+
+export interface AudioPlayer {
+  /** Mesh centre position (feet are 1 unit lower). */
+  pos: { x: number; y: number; z: number };
+  role: string;
+  caught: boolean;
+  /** 0 none, 1 lunge, 2 ground. */
+  dive: number;
+}
+
+export interface AudioFrame {
+  now: number; // seconds
+  phase: string;
+  headstartLeft: number;
+  myId: string;
+  /** Own dive state (from prediction, which leads the server). */
+  myDive: number;
+  players: Map<string, AudioPlayer>;
+}
+
+interface Track {
+  steps: StepTracker;
+  caught: boolean;
+  dive: number;
+}
+
+/** Turns per-frame game state into sound triggers. */
+export class AudioDirector {
+  private tracks = new Map<string, Track>();
+  private lastCount = 0;
+  private lastPhase = "";
+  private nextBeat = 0;
+
+  constructor(private engine: AudioEngine) {}
+
+  update(f: AudioFrame) {
+    const me = f.players.get(f.myId);
+    const dist = (p: AudioPlayer) => (me && p !== me ? Math.hypot(p.pos.x - me.pos.x, p.pos.y - me.pos.y, p.pos.z - me.pos.z) : 0);
+
+    for (const id of [...this.tracks.keys()]) if (!f.players.has(id)) this.tracks.delete(id);
+    for (const [id, p] of f.players) {
+      let t = this.tracks.get(id);
+      if (!t) {
+        t = { steps: new StepTracker(), caught: p.caught, dive: 0 };
+        this.tracks.set(id, t);
+      }
+      const gain = positionalGain(dist(p));
+      const feetY = p.pos.y - 1;
+      const grounded = Math.abs(feetY - groundHeight(MAP_1, p.pos.x, p.pos.z)) < 0.15;
+      const dive = id === f.myId ? f.myDive : p.dive;
+      if (!p.caught && dive === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
+      else if (p.caught || dive !== 0) t.steps.reset();
+      if (dive === 1 && t.dive !== 1) this.engine.dive(gain);
+      if (p.caught && !t.caught) this.engine.catchSound(Math.max(gain, id === f.myId ? 1 : 0));
+      t.dive = dive;
+      t.caught = p.caught;
+    }
+
+    // Countdown beeps during the head start, a higher one when the round begins.
+    const count = f.phase === "headstart" ? Math.ceil(f.headstartLeft) : 0;
+    if (count > 0 && count !== this.lastCount) this.engine.countdown(false);
+    if (f.phase === "running" && this.lastPhase === "headstart") this.engine.countdown(true);
+    this.lastCount = count;
+    this.lastPhase = f.phase;
+
+    // Runner heartbeat: faster as the chaser closes in.
+    const chaser = [...f.players.values()].find((p) => p.role === "chaser");
+    if (me && me.role === "runner" && !me.caught && chaser && (f.phase === "headstart" || f.phase === "running")) {
+      if (f.now >= this.nextBeat) {
+        const d = dist(chaser);
+        this.engine.heartbeat(0.5 + 0.5 * (1 - Math.min(1, d / 30)));
+        this.nextBeat = f.now + heartbeatInterval(d);
+      }
+    } else {
+      this.nextBeat = 0;
+    }
+  }
+}
