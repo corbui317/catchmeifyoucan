@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { controlsHint, showCharacter, showMinimap, showStamina, worldToMinimap } from "./hud-rules";
+import { controlsHint, showCharacter, showCompass, showStamina, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
-  it("minimap is chaser-only and only during a round", () => {
-    expect(showMinimap("chaser", "running")).toBe(true);
-    expect(showMinimap("chaser", "headstart")).toBe(true);
-    expect(showMinimap("runner", "running")).toBe(false);
-    expect(showMinimap("spectator", "running")).toBe(false);
-    expect(showMinimap("chaser", "ended")).toBe(false);
-    expect(showMinimap("chaser", "lobby")).toBe(false);
+  it("compass is chaser-only and only during a round", () => {
+    expect(showCompass("chaser", "running")).toBe(true);
+    expect(showCompass("chaser", "headstart")).toBe(true);
+    expect(showCompass("runner", "running")).toBe(false);
+    expect(showCompass("spectator", "running")).toBe(false);
+    expect(showCompass("chaser", "ended")).toBe(false);
+    expect(showCompass("chaser", "lobby")).toBe(false);
   });
   it("stamina shows for movers, not spectators", () => {
     expect(showStamina("runner", "running")).toBe(true);
@@ -28,8 +28,39 @@ describe("hud rules", () => {
     expect(controlsHint(false)).toMatch(/Click to capture mouse/);
     expect(controlsHint(true)).not.toMatch(/Click/);
   });
-  it("projects world to minimap pixels", () => {
-    expect(worldToMinimap(0, 0, 30, 200)).toEqual({ px: 100, py: 100 });
-    expect(worldToMinimap(30, -30, 30, 200)).toEqual({ px: 200, py: 0 });
+  it("projects runner bearing to the bar", () => {
+    const o = { x: 0, z: 0 };
+    // yaw 0 faces north (-z)
+    expect(compassMark(0, o, { x: 0, z: -10 })).toEqual({ t: 0.5, pinned: false });
+    expect(compassMark(0, o, { x: 10, z: -10 }).t).toBeCloseTo(0.75);
+    expect(compassMark(0, o, { x: -10, z: -10 }).t).toBeCloseTo(0.25);
+    // turning the camera right (yaw decreases) brings east to center
+    expect(compassMark(-Math.PI / 2, o, { x: 10, z: 0 }).t).toBeCloseTo(0.5);
+  });
+
+  it("pins out-of-span runners to the nearer end", () => {
+    const o = { x: 0, z: 0 };
+    expect(compassMark(0, o, { x: 10, z: 1 })).toEqual({ t: 1, pinned: true });
+    expect(compassMark(0, o, { x: -10, z: 1 })).toEqual({ t: 0, pinned: true });
+    expect(compassMark(0, o, { x: 1, z: 10 }).pinned).toBe(true);
+  });
+
+  it("places cardinal ticks and hides those out of span", () => {
+    expect(cardinalMark(0, 0)).toBeCloseTo(0.5); // N
+    expect(cardinalMark(0, Math.PI / 2)).toBeCloseTo(1); // E at the edge
+    expect(cardinalMark(0, Math.PI)).toBeNull(); // S behind
+  });
+
+  it("shows icons for free runners to the chaser only", () => {
+    const runners = [
+      { role: "runner", caught: false, color: "#f00", x: 0, z: -5 },
+      { role: "runner", caught: true, color: "#0f0", x: 0, z: -6 },
+      { role: "chaser", caught: false, color: "#00f", x: 0, z: -7 },
+    ];
+    const o = { x: 0, z: 0 };
+    expect(compassIcons("chaser", "running", 0, o, runners)).toEqual([{ t: 0.5, pinned: false, color: "#f00" }]);
+    expect(compassIcons("runner", "running", 0, o, runners)).toEqual([]);
+    expect(compassIcons("spectator", "running", 0, o, runners)).toEqual([]);
+    expect(compassIcons("chaser", "lobby", 0, o, runners)).toEqual([]);
   });
 });
