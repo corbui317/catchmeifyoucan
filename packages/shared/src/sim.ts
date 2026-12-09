@@ -1,10 +1,17 @@
 import { TICK_DT, TUNING } from "./config";
+import { MAP_1, groundHeight, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
 // Back-compat aliases for the walking skeleton.
 export const MOVE_SPEED = TUNING.moveSpeed;
 export const ARENA_HALF_SIZE = TUNING.arenaHalfSize;
+
+/** Collision radius of a player in plan view. */
+export const PLAYER_RADIUS = 0.5;
+
+/** Highest ledge a player can walk up in one tick. Taller ledges (ring edges, ramp flanks) block. */
+export const MAX_STEP_UP = 0.5;
 
 /** One tick of player input. Axes are in -1..1; x is right, z is toward the camera/back. */
 export interface PlayerInput {
@@ -50,6 +57,11 @@ export const PLAYER_STATE_KEYS = [
 
 export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
 
+/** A player standing on the ground at a spawn point. */
+export function spawnState(p: SpawnPoint, map: MapDef = MAP_1): PlayerState {
+  return createPlayerState({ x: p.x, y: groundHeight(map, p.x, p.z), z: p.z });
+}
+
 export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState {
   return {
     x: 0, y: 0, z: 0, vy: 0,
@@ -62,7 +74,6 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
 }
 
 const EPS = 1e-9;
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Clamp an untrusted input so diagonal movement is not faster and axes stay in range. */
 export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerInput {
@@ -86,13 +97,35 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
   };
 }
 
-/** Advance one player by `dt` seconds. Pure: returns a new state. */
-export function stepPlayer(state: PlayerState, input: Partial<PlayerInput>, dt: number = TICK_DT): PlayerState {
+/** Keep a position inside the arena boundary and out of walls. */
+function resolve(map: MapDef, x: number, z: number): SpawnPoint {
+  let p = { x, z };
+  for (let pass = 0; pass < 2; pass++) {
+    for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
+  }
+  const limit = map.outerRadius - PLAYER_RADIUS;
+  const r = Math.hypot(p.x, p.z);
+  if (r > limit) p = { x: (p.x / r) * limit, z: (p.z / r) * limit };
+  return p;
+}
+
+/**
+ * Advance one player by `dt` seconds on `map`. Pure: returns a new state.
+ * Walls and the boundary push the player out (so they slide along them); ledges higher than
+ * MAX_STEP_UP block the move on the blocked axis only. `y` is the feet height: it follows the
+ * ground while grounded and is a ballistic arc while jumping.
+ */
+export function stepPlayer(
+  state: PlayerState,
+  input: Partial<PlayerInput>,
+  dt: number = TICK_DT,
+  map: MapDef = MAP_1,
+): PlayerState {
   const i = sanitizeInput(input);
   const s: PlayerState = { ...state };
   const T = TUNING;
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
-  const grounded = s.y <= 0 && s.vy <= 0;
+  const grounded = s.vy <= 0 && s.y <= groundHeight(map, s.x, s.z) + EPS;
 
   // --- dive phases ---
   if (s.dive === DIVE_NONE) {
@@ -132,8 +165,13 @@ export function stepPlayer(state: PlayerState, input: Partial<PlayerInput>, dt: 
     s.faceX = i.moveX / len;
     s.faceZ = i.moveZ / len;
   }
-  s.x = clamp(s.x + vx * dt, -T.arenaHalfSize, T.arenaHalfSize);
-  s.z = clamp(s.z + vz * dt, -T.arenaHalfSize, T.arenaHalfSize);
+  const attempt = (mx: number, mz: number): SpawnPoint | null => {
+    const p = resolve(map, s.x + mx, s.z + mz);
+    return groundHeight(map, p.x, p.z) - s.y > MAX_STEP_UP ? null : p;
+  };
+  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
+  s.x = moved.x;
+  s.z = moved.z;
 
   // --- stamina ---
   if (sprinting) {
@@ -147,14 +185,15 @@ export function stepPlayer(state: PlayerState, input: Partial<PlayerInput>, dt: 
   }
 
   // --- vertical ---
+  const ground = groundHeight(map, s.x, s.z);
   if (i.jump && grounded && s.dive === DIVE_NONE) s.vy = T.jumpVelocity;
-  if (s.y > 0 || s.vy > 0) {
+  if (s.vy > 0 || s.y > ground + EPS) {
     s.vy -= T.gravity * dt;
     s.y += s.vy * dt;
-    if (s.y <= 0) {
-      s.y = 0;
-      s.vy = 0;
-    }
+  }
+  if (s.y <= ground + EPS && s.vy <= 0) {
+    s.y = ground;
+    s.vy = 0;
   }
   return s;
 }

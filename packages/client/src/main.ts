@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  ARENA_HALF_SIZE, PLAYER_STATE_KEYS, Predictor, SnapshotBuffer, TICK_DT, TUNING, createPlayerState,
+  MAP_1, PLAYER_STATE_KEYS, Predictor, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
   type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
+import { buildMapMeshes } from "./map-view";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -20,13 +21,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 200);
 
-// Placeholder walls to exercise camera collision until the real map lands.
+// Camera collides with the map's walls (axis-aligned bounds of each oriented wall).
 const orbit = new OrbitCamera();
-for (const [x, z, w, d] of [[0, -8, 10, 1], [-10, 4, 1, 8]] as const) {
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 4, d), new THREE.MeshStandardMaterial({ color: 0xb0b0b0 }));
-  wall.position.set(x, 2, z);
-  scene.add(wall);
-  orbit.colliders.push({ min: { x: x - w / 2, y: 0, z: z - d / 2 }, max: { x: x + w / 2, y: 4, z: z + d / 2 } });
+for (const w of MAP_1.walls) {
+  const ex = Math.abs(Math.cos(w.angle)) * w.halfLength + Math.abs(Math.sin(w.angle)) * w.halfThickness;
+  const ez = Math.abs(Math.sin(w.angle)) * w.halfLength + Math.abs(Math.cos(w.angle)) * w.halfThickness;
+  const y = groundHeight(MAP_1, w.x, w.z);
+  orbit.colliders.push({ min: { x: w.x - ex, y: y - 1, z: w.z - ez }, max: { x: w.x + ex, y: y + w.height, z: w.z + ez } });
 }
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
@@ -34,12 +35,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(ARENA_HALF_SIZE * 2, ARENA_HALF_SIZE * 2),
-  new THREE.MeshStandardMaterial({ color: 0x6aa84f }),
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
+scene.add(buildMapMeshes());
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
