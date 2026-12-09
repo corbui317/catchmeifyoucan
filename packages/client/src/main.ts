@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  MAP_1, PLAYER_STATE_KEYS, Predictor, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
-  type PlayerState,
+  HATS, MAP_1, PLAYER_STATE_KEYS, Predictor, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, groundHeight,
+  type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
@@ -11,9 +11,17 @@ import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
 import { mountVolumePanel } from "./audio/volume-panel";
+import { Character } from "./character";
+import { advancePhase, computePose } from "./pose";
+import { setupChat } from "./chat";
+import { SpectateTracker, isSpectating } from "./spectate";
+import { drawMinimap, setMinimapVisible, type Marker } from "./minimap";
+import { showMinimap, showStamina } from "./hud-rules";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
+const staminaBar = document.getElementById("stamina")!;
+const staminaFill = document.getElementById("stamina-fill")!;
 
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
@@ -55,13 +63,15 @@ addEventListener("resize", () => {
 
 // --- players ---
 interface Remote {
-  mesh: THREE.Mesh;
-  material: THREE.MeshStandardMaterial;
-  net: { role: string; caught: boolean };
+  character: Character;
+  net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number; nickname: string; color: string };
   buffer: SnapshotBuffer;
+  /** Last rendered position, to derive speed for animation. */
+  last: { x: number; y: number; z: number } | null;
+  phase: number;
+  yaw: number;
 }
 const players = new Map<string, Remote>();
-const capsuleGeo = new THREE.CapsuleGeometry(0.5, 1, 4, 12);
 
 
 // --- networking ---
@@ -91,6 +101,7 @@ async function main() {
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
+  $(room.state).listen("roundsPlayed", refreshLobby);
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
@@ -125,12 +136,11 @@ async function main() {
   $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
-    const material = new THREE.MeshStandardMaterial({ color: p.color, transparent: true });
-    const mesh = new THREE.Mesh(capsuleGeo, material);
-    mesh.position.set(p.x, 1 + p.y, p.z);
-    scene.add(mesh);
+    const character = new Character(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
+    character.root.position.set(p.x, p.y, p.z);
+    scene.add(character.root);
     const buffer = new SnapshotBuffer();
-    players.set(id, { mesh, material, net: p, buffer });
+    players.set(id, { character, net: p, buffer, last: null, phase: 0, yaw: 0 });
     if (id === myId) {
       const initial = readState(p);
       predictor.state = initial;
@@ -147,14 +157,29 @@ async function main() {
   });
   $(room.state).players.onRemove((_: unknown, id: string) => {
     const r = players.get(id);
-    if (r) scene.remove(r.mesh);
+    if (r) {
+      scene.remove(r.character.root);
+      r.character.dispose();
+    }
     players.delete(id);
     lobbyPlayers.delete(id);
     refreshLobby();
   });
 
+  const chat = setupChat(room);
+
+  // Spectating: caught runners and mid-round joiners watch a remaining player, cycling with the button.
+  const spectate = new SpectateTracker();
+  let spectateButton: -1 | 0 | 1 = 0;
+
   setInterval(() => {
     const frame = input.read();
+    spectateButton = frame.spectateCycle;
+    // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
+    if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
+      frame.moveX = 0;
+      frame.moveZ = 0;
+    }
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive };
@@ -172,50 +197,80 @@ async function main() {
     offset.multiplyScalar(Math.exp(-TUNING.reconcileSmoothing * dt));
 
     const me = players.get(myId);
-    if (me) {
-      // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
-      const a = Math.min(1, (now - lastTickAt) / (TICK_DT * 1000));
-      const cur = predictor.state;
-      me.mesh.position.set(
-        prev.x + (cur.x - prev.x) * a + offset.x,
-        1 + prev.y + (cur.y - prev.y) * a + offset.y,
-        prev.z + (cur.z - prev.z) * a + offset.z,
-      );
-      me.mesh.scale.y = cur.dive === 2 ? 0.4 : 1;
-      hud.textContent = `stamina ${"█".repeat(Math.round(cur.stamina * 10)).padEnd(10, "░")}  WASD move, Shift sprint, Space jump, E dive`;
-    }
+    const pos = new THREE.Vector3();
+    const watching = isSpectating((room.state as { phase: string }).phase, myPlayer());
+    let followed: Remote | undefined;
+    if (watching) {
+      const id = spectate.update([...players].map(([pid, r]) => [pid, r.net] as const), spectateButton, myId);
+      followed = id ? players.get(id) : undefined;
+    } else spectate.reset();
     for (const [id, r] of players) {
-      if (id === myId) continue;
-      const pos = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
-      if (pos) r.mesh.position.set(pos.x, 1 + pos.y, pos.z);
-    }
-    for (const r of players.values()) {
-      const chaser = r.net.role === "chaser";
-      const down = r.net.caught;
-      r.material.emissive.set(chaser ? 0xff2200 : 0x000000);
-      r.material.opacity = down ? 0.45 : 1;
-      const s = chaser ? 1.25 : 1;
-      r.mesh.scale.set(s, down ? 0.3 : r === me ? r.mesh.scale.y : 1, s);
-      if (down) r.mesh.position.y -= 0.7;
+      if (id === myId) {
+        // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
+        const a = Math.min(1, (now - lastTickAt) / (TICK_DT * 1000));
+        const cur = predictor.state;
+        pos.set(
+          prev.x + (cur.x - prev.x) * a + offset.x,
+          prev.y + (cur.y - prev.y) * a + offset.y,
+          prev.z + (cur.z - prev.z) * a + offset.z,
+        );
+        r.net.dive = cur.dive;
+        r.net.faceX = cur.faceX;
+        r.net.faceZ = cur.faceZ;
+        if (!watching) hud.textContent = "WASD move, Shift sprint, Space jump, E dive";
+        staminaFill.style.width = `${Math.max(0, Math.min(1, cur.stamina)) * 100}%`;
+      } else {
+        const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);
+        if (!s) continue;
+        pos.set(s.x, s.y, s.z);
+      }
+      const speed = r.last && dt > 0 ? Math.hypot(pos.x - r.last.x, pos.z - r.last.z) / dt : 0;
+      const airborne = pos.y - groundHeight(MAP_1, pos.x, pos.z) > 0.15;
+      r.last = { x: pos.x, y: pos.y, z: pos.z };
+      r.phase = advancePhase(r.phase, speed, dt);
+      const f = r.net;
+      if (Math.hypot(f.faceX, f.faceZ) > 0.01) r.yaw = Math.atan2(-f.faceX, -f.faceZ);
+      r.character.root.position.copy(pos);
+      r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
+      r.character.applyPose(computePose({ speed, airborne, dive: r.net.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
     }
     renderRoundHud(room.state as never, myRole());
+    if (watching) {
+      hud.textContent = followed
+        ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
+        : "Nobody left to watch";
+    }
+    const phase = (room.state as { phase: string }).phase;
+    const role = myRole();
+    staminaBar.style.display = showStamina(role, phase) && !myPlayer()?.caught ? "block" : "none";
+    const minimapOn = showMinimap(role, phase);
+    setMinimapVisible(minimapOn);
+    if (minimapOn) {
+      // Chaser only: every uncaught runner, live, at their rendered position.
+      const markers: Marker[] = [];
+      for (const r of players.values()) {
+        if (r.net.role !== "runner" || r.net.caught || !r.last) continue;
+        markers.push({ x: r.last.x, z: r.last.z, color: r.net.color });
+      }
+      drawMinimap(markers);
+    }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
       const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number }>();
       for (const [id, r] of players) {
-        const n = r.net as unknown as { role: string; caught: boolean; dive: number };
-        ap.set(id, { pos: r.mesh.position, role: n.role, caught: n.caught, dive: n.dive });
+        if (!r.last) continue;
+        ap.set(id, { pos: r.last, role: r.net.role, caught: r.net.caught, dive: r.net.dive });
       }
       audioDirector.update({
         now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
         myDive: predictor.state.dive, players: ap,
       });
     }
-    if (me) {
-      const t = me.mesh.position;
-      const pos = orbit.position({ x: t.x, y: t.y, z: t.z });
-      camera.position.set(pos.x, pos.y, pos.z);
-      camera.lookAt(t.x, t.y + 1.5, t.z);
+    const target = (followed ?? me)?.last;
+    if (target) {
+      const cp = orbit.position({ x: target.x, y: target.y + 1, z: target.z });
+      camera.position.set(cp.x, cp.y, cp.z);
+      camera.lookAt(target.x, target.y + 2.5, target.z);
     }
     renderer.render(scene, camera);
   });

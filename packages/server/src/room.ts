@@ -9,9 +9,14 @@ import {
   PLAYER_STATE_KEYS,
   TICK_DT,
   TICK_RATE,
+  CHAT_RATE_LIMIT,
+  chatRecipients,
+  chatTextFromMessage,
   clampRoundSeconds,
   createPlayerState,
+  pickChaser,
   runnerSpawn,
+  scoreRound,
   sanitizeInput,
   sanitizeProfile,
   spawnState,
@@ -33,7 +38,9 @@ export class GameRoom extends Room<GameState> {
   private round: Round | undefined;
   /** Chaser's reported round-trip time (ms), untrusted; clamped when used. */
   private rtt = new Map<string, number>();
-  private lastChaser = "";
+  private chatTimes = new Map<string, number[]>();
+  /** Players who have been chaser in the current rotation cycle. */
+  private chased = new Set<string>();
   /** Overridable in tests so they need not wait out the real head start. */
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
@@ -47,6 +54,7 @@ export class GameRoom extends Room<GameState> {
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
     });
+    this.onMessage("chat", (client, message: unknown) => this.chat(client, message));
     this.onMessage("ping", (client, t: unknown) => client.send("pong", t));
     this.onMessage("latency", (client, ms: unknown) => {
       const n = Number(ms);
@@ -80,11 +88,35 @@ export class GameRoom extends Room<GameState> {
     this.state.players.delete(client.sessionId);
     this.queues.delete(client.sessionId);
     this.rtt.delete(client.sessionId);
+    this.chatTimes.delete(client.sessionId);
     if (this.round) this.applyEvents(this.round.removePlayer(client.sessionId));
     if (client.sessionId === this.state.hostId) {
       // Map preserves insertion order, so the first remaining player joined earliest.
       this.state.hostId = this.state.players.keys().next().value ?? "";
     }
+  }
+
+  /** Spectators: caught runners and mid-round joiners. */
+  private isSpectator(p: Player) {
+    return p.caught || p.role === "spectator";
+  }
+
+  /** Route a chat line. During a round, spectator chat stays among spectators. */
+  private chat(client: Client, message: unknown) {
+    const sender = this.state.players.get(client.sessionId);
+    const text = chatTextFromMessage(message);
+    if (!sender || !text) return;
+    const now = Date.now();
+    const recent = (this.chatTimes.get(client.sessionId) ?? []).filter((t) => now - t < CHAT_RATE_LIMIT.windowMs);
+    if (recent.length >= CHAT_RATE_LIMIT.messages) return;
+    recent.push(now);
+    this.chatTimes.set(client.sessionId, recent);
+    const phase = this.state.phase;
+    const inRound = phase === "headstart" || phase === "running";
+    const players = [...this.state.players.entries()].map(([id, p]) => ({ id, spectator: this.isSpectator(p) }));
+    const out = { from: client.sessionId, nickname: sender.nickname, color: sender.color, text, spectator: inRound && this.isSpectator(sender) };
+    const to = new Set(chatRecipients(client.sessionId, players, inRound));
+    for (const c of this.clients) if (to.has(c.sessionId)) c.send("chat", out);
   }
 
   /** Host starts a round from the lobby or after one ended: pick the chaser, spawn everyone. */
@@ -93,10 +125,8 @@ export class GameRoom extends Room<GameState> {
     if (phase !== "lobby" && phase !== "ended") return;
     const ids = [...this.state.players.keys()];
     if (ids.length < MIN_PLAYERS) return;
-    // First round: random chaser. After that the role rotates to the next player in join order.
-    const prev = ids.indexOf(this.lastChaser);
-    const chaserId = prev >= 0 ? ids[(prev + 1) % ids.length]! : ids[Math.floor(Math.random() * ids.length)]!;
-    this.lastChaser = chaserId;
+    // Random first chaser, then everyone takes a turn before anyone repeats.
+    const chaserId = pickChaser(ids, this.chased);
     this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds });
     this.state.chaserId = chaserId;
     this.state.winner = "";
@@ -104,6 +134,7 @@ export class GameRoom extends Room<GameState> {
     this.state.players.forEach((p, id) => {
       p.role = id === chaserId ? "chaser" : "runner";
       p.caught = false;
+      p.lastRoundScore = 0;
       p.dive = 0;
       p.diveTimer = 0;
       p.vy = 0;
@@ -119,9 +150,21 @@ export class GameRoom extends Room<GameState> {
         if (p) p.caught = true;
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
+        this.awardScores();
       }
     }
     if (this.round) this.syncRound();
+  }
+
+  /** Add this round's points to each player's running score (persists while the room is open). */
+  private awardScores() {
+    for (const [id, points] of scoreRound(this.round!.outcome())) {
+      const p = this.state.players.get(id);
+      if (!p) continue;
+      p.lastRoundScore = points;
+      p.score += points;
+    }
+    this.state.roundsPlayed += 1;
   }
 
   /** Copy the round's authoritative numbers into the synced state. */

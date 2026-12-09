@@ -177,3 +177,120 @@ describe("round loop", () => {
     expect(room.state.players.get(late.sessionId)?.role).not.toBe("spectator");
   });
 });
+
+describe("text chat routing", () => {
+  type Got = { nickname: string; text: string; color: string };
+  const listen = (c: { onMessage: (t: string, f: (m: Got) => void) => void }) => {
+    const got: Got[] = [];
+    c.onMessage("chat", (m) => got.push(m));
+    return got;
+  };
+
+  it("in the lobby everyone sees every message, with the sender's nickname and color", async () => {
+    const { clients } = await roundRoom(3);
+    const logs = clients.map(listen);
+    clients[1]!.send("chat", { text: "  hello  " });
+    await until(() => logs.every((l) => l.length === 1));
+    for (const l of logs) expect(l[0]).toMatchObject({ nickname: "P1", text: "hello" });
+    expect(logs[0]![0]!.color).toBe("#e6194b");
+  });
+
+  it("during a round spectator messages reach only spectators, while others reach everyone", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const s1 = await colyseus.connectTo(room, { nickname: "S1" });
+    const s2 = await colyseus.connectTo(room, { nickname: "S2" });
+    const all = [...clients, s1, s2];
+    const logs = all.map(listen);
+    s1.send("chat", { text: "boo" });
+    await until(() => logs[3]!.length === 1 && logs[4]!.length === 1);
+    await sleep(100);
+    expect(logs.map((l) => l.length)).toEqual([0, 0, 0, 1, 1]);
+    clients[1]!.send("chat", { text: "to all" });
+    await until(() => logs.every((l) => l.some((m) => m.text === "to all")));
+  });
+
+  it("a caught runner becomes a spectator for chat purposes", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaser = room.state.players.get(room.state.chaserId)!;
+    const [id] = [...room.state.players.entries()].find(([i]) => i !== room.state.chaserId)!;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    Object.assign(round.states.get(id)!, { x: chaser.x + 1, y: chaser.y, z: chaser.z });
+    await until(() => room.state.players.get(id)!.caught);
+    const logs = clients.map(listen);
+    clients.find((c) => c.sessionId === id)!.send("chat", { text: "ouch" });
+    await until(() => logs.some((l) => l.length > 0));
+    await sleep(100);
+    const got = clients.map((c, i) => [c.sessionId, logs[i]!.length] as const);
+    expect(got.filter(([, n]) => n > 0).map(([s]) => s)).toEqual([id]);
+  });
+
+  it("quick-chat sends the preset text, junk and floods are dropped", async () => {
+    const { clients } = await roundRoom(2);
+    listen(clients[0]!);
+    const log = listen(clients[1]!);
+    clients[0]!.send("chat", { quick: 0 });
+    clients[0]!.send("chat", { quick: 999 });
+    clients[0]!.send("chat", { text: "   " });
+    for (let i = 0; i < 10; i++) clients[0]!.send("chat", { text: `m${i}` });
+    await sleep(300);
+    expect(log[0]!.text).toBe("Nice one!");
+    expect(log).toHaveLength(5);
+  });
+});
+
+describe("scoreboard and rotation", () => {
+  const timeOut = async (room: { state: GameState }) => {
+    (room as unknown as { round: { timeLeft: number } }).round.timeLeft = 0.1;
+    await until(() => room.state.phase === "ended");
+  };
+
+  it("scores a round when it ends and keeps totals across rounds", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaserId = room.state.chaserId;
+    await timeOut(room);
+    // Runners lasted the whole (short) round: 3 bonus each; the chaser caught nobody.
+    for (const [id, p] of room.state.players) {
+      expect(p.lastRoundScore).toBe(id === chaserId ? 0 : 3);
+      expect(p.score).toBe(p.lastRoundScore);
+    }
+    expect(room.state.roundsPlayed).toBe(1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const second = room.state.chaserId;
+    await timeOut(room);
+    expect(room.state.players.get(chaserId)!.score).toBe(3); // ran in round 2
+    expect(room.state.players.get(second)!.score).toBe(3); // ran in round 1
+    expect(room.state.roundsPlayed).toBe(2);
+  });
+
+  it("scores the chaser for catches and the catch-all bonus", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    const chaser = room.state.players.get(room.state.chaserId)!;
+    const [id] = [...room.state.players.keys()].filter((k) => k !== room.state.chaserId);
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    Object.assign(round.states.get(id!)!, { x: chaser.x + 1, y: chaser.y, z: chaser.z });
+    await until(() => room.state.phase === "ended");
+    expect(chaser.lastRoundScore).toBe(1 + 3);
+    expect(room.state.players.get(id!)!.lastRoundScore).toBe(0);
+  });
+
+  it("rotates the chaser through every player before repeating", async () => {
+    const { room, clients } = await roundRoom(3, 0.05);
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      clients[0]!.send("start");
+      await until(() => room.state.phase === "running");
+      seen.push(room.state.chaserId);
+      await timeOut(room);
+    }
+    expect(new Set(seen).size).toBe(3);
+  });
+});
