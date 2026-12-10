@@ -74,18 +74,20 @@ All players have:
 - Three concentric rings at different elevations, forming a bowl: the center is the lowest point.
 - Walls and ramps up and down between the rings.
 - Spawns (default, not yet confirmed): runners spread evenly around the outer ring, chaser in the center.
-- Further maps, in different sizes, come later.
+- A low rounded wall closes the rim. Map 1 is kept for small groups; Map 2 is the big map.
 
 ## Map 2
 
 A big terraced bowl for 6+ players, radius 120 (about 20 s to run across), 5 minute default round. Height depends only on distance from the center: flat 0 out to r 35, a walkable slope up to 4 at r 45, flat 4 to r 75, a slope up to 8 at r 85, flat 8 to the rim. There are no ramps, bridges, tunnels or overhangs, and slopes are walked at normal speed both ways. A rounded wall 6 tall closes the rim at r 120.
 
-About 70 pieces of cover stand on the flat terraces, generated from a fixed seed so every machine builds the same map: round pillars, curved wall arcs and rounded-corner blocks. They are spaced so every walkable point is within about 3 s of run time to cover (a little more on the outer terrace). Runners spawn on the outer terrace and the chaser in the center, both clear of cover. Players, the camera and the cartoon meshes all use the same shape data.
+75 pieces of cover stand on the flat terraces, generated from a fixed seed so every machine builds the same map: round pillars, curved wall arcs and rounded-corner blocks. They are spaced so every walkable point, the outer terrace included, is within 3 s of walking to cover. Runners spawn on the outer terrace and the chaser in the center, both clear of cover. Players, the camera and the cartoon meshes all use the same shape data.
 
 ## Characters and art
 
-- Low-poly, colorful style for v1. A cartoony style comes in a later version, with more character styles.
-- One simple character model; the chaser is obvious (for example a red glow or outline).
+- Cartoony and colorful, built in code: rounded shapes, toon shading and dark outlines on both the maps and the characters. No distance fog, so players can see across the whole map.
+- One character model: a bean body, big round head, big eyes and stubby rounded limbs, in the player's color and hat. It fits inside the collision circle.
+- The chaser is obvious: a red outline and tint, a red ring on the ground and a red marker bobbing above the head.
+- glTF models (characters, and later map art) can be swapped in by the developer without gameplay changes; see [CHARACTER-MODELS.md](CHARACTER-MODELS.md). More character styles come later.
 
 ## Input
 
@@ -135,4 +137,6 @@ Chosen to meet: runs in the browser, mobile later, real-time 3D, low latency, as
 
 **v1.1:** voice chat (proximity in-round, spectator channel, open mic / push-to-talk).
 
-**After that:** touch controls for phones, more maps in different sizes, cartoony art and character styles, and the work needed for a public launch.
+**Since then:** the cartoony look, Map 2 for big groups with a map picker, the chaser compass and runner threat glow.
+
+**After that:** touch controls for phones, more maps (with a random map and a vote to skip), more character styles, and the work needed for a public launch.

@@ -10,7 +10,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Client, type Room } from "colyseus.js";
-import { MAX_PLAYERS, MIN_PLAYERS, PLAYER_COLORS, TICK_RATE, clampRoundSeconds } from "@catchme/shared";
+import { DEFAULT_MAP_ID, MAX_PLAYERS, MIN_PLAYERS, PLAYER_COLORS, TICK_RATE, clampRoundSeconds } from "@catchme/shared";
 import { botInput, newMemory, type BotMemory, type Seen } from "./bot";
 import { buildReport, formatReport, type ServerSample } from "./report";
 
@@ -22,7 +22,7 @@ function arg(name: string, fallback: string): string {
 const botCount = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Number(arg("bots", String(MAX_PLAYERS)))));
 const roundSeconds = clampRoundSeconds(arg("seconds", "60"));
 const remoteUrl = arg("url", "");
-const mapId = arg("map", "map1");
+const mapId = arg("map", DEFAULT_MAP_ID);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function startLocalServer(port: number): Promise<ChildProcess> {

@@ -1,3 +1,5 @@
+import { DEFAULT_MAP_ID, MAP_2 } from "./map";
+
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const DEFAULT_ROUND_SECONDS = 180;
@@ -31,11 +33,11 @@ export function sanitizeProfile(o: JoinOptions | undefined): { nickname: string;
   return { nickname, color, hat };
 }
 
-/** Id of the map suggested for big groups (registered once that map exists). */
-export const BIG_MAP_ID = "map2";
+/** Id of the map suggested for big groups. */
+export const BIG_MAP_ID = MAP_2.id;
 export const BIG_GROUP_SIZE = 6;
 
 /** Map the lobby suggests for `playerCount` players. Only a hint: it never switches the map. */
-export function suggestMapId(playerCount: number, available: readonly string[], fallback = "map1"): string {
+export function suggestMapId(playerCount: number, available: readonly string[], fallback = DEFAULT_MAP_ID): string {
   return playerCount >= BIG_GROUP_SIZE && available.includes(BIG_MAP_ID) ? BIG_MAP_ID : fallback;
 }

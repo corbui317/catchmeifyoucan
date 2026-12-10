@@ -91,9 +91,36 @@ export interface BorderWallDef {
   height: number;
 }
 
-export interface SpawnPoint {
+/** A point on the ground plane (plan view). */
+export interface PlanPoint {
   x: number;
   z: number;
+}
+
+/** Where a player starts a round. */
+export type SpawnPoint = PlanPoint;
+
+/** An oriented rectangle's frame: `u` along `angle`, `v` across it, origin at the center. */
+interface Frame {
+  x: number;
+  z: number;
+  angle: number;
+}
+
+/** (x, z) in a frame's local (u, v) coordinates. */
+function toFrame(f: Frame, x: number, z: number): { u: number; v: number } {
+  const c = Math.cos(f.angle);
+  const s = Math.sin(f.angle);
+  const dx = x - f.x;
+  const dz = z - f.z;
+  return { u: dx * c + dz * s, v: -dx * s + dz * c };
+}
+
+/** A frame's local (u, v) back to world (x, z). */
+function fromFrame(f: Frame, u: number, v: number): PlanPoint {
+  const c = Math.cos(f.angle);
+  const s = Math.sin(f.angle);
+  return { x: f.x + u * c - v * s, z: f.z + u * s + v * c };
 }
 
 export interface MapDef {
@@ -143,13 +170,8 @@ export function groundHeight(map: MapDef, x: number, z: number): number {
  * Push a circle (center x/z, radius) out of one wall. Returns the corrected center, or the input
  * if there is no overlap.
  */
-export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: number): SpawnPoint {
-  const c = Math.cos(wall.angle);
-  const s = Math.sin(wall.angle);
-  const dx = x - wall.x;
-  const dz = z - wall.z;
-  const u = dx * c + dz * s;
-  const v = -dx * s + dz * c;
+export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: number): PlanPoint {
+  const { u, v } = toFrame(wall, x, z);
   const cu = Math.max(-wall.halfLength, Math.min(wall.halfLength, u));
   const cv = Math.max(-wall.halfThickness, Math.min(wall.halfThickness, v));
   const du = u - cu;
@@ -169,7 +191,7 @@ export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: numbe
     nu = (u < 0 ? -1 : 1) * (wall.halfLength + radius);
     nv = v;
   }
-  return { x: wall.x + nu * c - nv * s, z: wall.z + nu * s + nv * c };
+  return fromFrame(wall, nu, nv);
 }
 
 /** Nearest point of a cover piece's core to (x, z), and the margin the core is inflated by. */
@@ -189,15 +211,11 @@ function coverCore(c: CoverDef, x: number, z: number): { x: number; z: number; m
       return { x: c.cx + Math.cos(at) * c.radius, z: c.cz + Math.sin(at) * c.radius, margin: c.halfThickness };
     }
     case "block": {
-      const cs = Math.cos(c.angle);
-      const sn = Math.sin(c.angle);
-      const dx = x - c.x;
-      const dz = z - c.z;
+      const local = toFrame(c, x, z);
       const hu = c.halfX - c.cornerRadius;
       const hv = c.halfZ - c.cornerRadius;
-      const u = Math.max(-hu, Math.min(hu, dx * cs + dz * sn));
-      const v = Math.max(-hv, Math.min(hv, -dx * sn + dz * cs));
-      return { x: c.x + u * cs - v * sn, z: c.z + u * sn + v * cs, margin: c.cornerRadius };
+      const p = fromFrame(c, Math.max(-hu, Math.min(hu, local.u)), Math.max(-hv, Math.min(hv, local.v)));
+      return { x: p.x, z: p.z, margin: c.cornerRadius };
     }
   }
 }
@@ -227,7 +245,7 @@ export function coverBounds(c: CoverDef): { x: number; z: number; radius: number
  * Push a circle (center x/z, radius) out of one cover piece, so it slides along the surface.
  * Returns the corrected center, or the input if there is no overlap.
  */
-export function pushOutOfCover(c: CoverDef, x: number, z: number, radius: number): SpawnPoint {
+export function pushOutOfCover(c: CoverDef, x: number, z: number, radius: number): PlanPoint {
   const core = coverCore(c, x, z);
   const need = core.margin + radius;
   const dx = x - core.x;
@@ -237,21 +255,45 @@ export function pushOutOfCover(c: CoverDef, x: number, z: number, radius: number
   if (d > 1e-9) return { x: core.x + (dx / d) * need, z: core.z + (dz / d) * need };
   // Center is exactly on the core.
   if (c.kind === "block") {
-    const cs = Math.cos(c.angle);
-    const sn = Math.sin(c.angle);
-    const u = (x - c.x) * cs + (z - c.z) * sn;
-    const v = -(x - c.x) * sn + (z - c.z) * cs;
+    const { u, v } = toFrame(c, x, z);
     const hu = c.halfX + radius;
     const hv = c.halfZ + radius;
     const nu = hu - Math.abs(u) <= hv - Math.abs(v) ? (u < 0 ? -hu : hu) : u;
     const nv = nu === u ? (v < 0 ? -hv : hv) : v;
-    return { x: c.x + nu * cs - nv * sn, z: c.z + nu * sn + nv * cs };
+    return fromFrame(c, nu, nv);
   }
   return { x: core.x + need, z: core.z };
 }
 
+/**
+ * Each cover piece with its bounding circle, computed once per map, so collision can skip pieces
+ * that are nowhere near a body before doing the exact test.
+ */
+const coverIndexes = new WeakMap<MapDef, ReadonlyArray<{ piece: CoverDef; bounds: { x: number; z: number; radius: number } }>>();
+function coverIndex(map: MapDef) {
+  let index = coverIndexes.get(map);
+  if (!index) {
+    index = (map.cover ?? []).map((piece) => ({ piece, bounds: coverBounds(piece) }));
+    coverIndexes.set(map, index);
+  }
+  return index;
+}
+
+/** Push a circle out of every piece of the map's cover it overlaps; distant pieces cost one distance check. */
+export function pushOutOfMapCover(map: MapDef, x: number, z: number, radius: number): PlanPoint {
+  let p = { x, z };
+  for (const { piece, bounds } of coverIndex(map)) {
+    const reach = bounds.radius + radius;
+    const dx = p.x - bounds.x;
+    const dz = p.z - bounds.z;
+    if (dx * dx + dz * dz >= reach * reach) continue;
+    p = pushOutOfCover(piece, p.x, p.z, radius);
+  }
+  return p;
+}
+
 /** Push a circle back inside the map's border wall (or the bare boundary if it has no wall). */
-export function pushInsideBorder(map: MapDef, x: number, z: number, radius: number): SpawnPoint {
+export function pushInsideBorder(map: MapDef, x: number, z: number, radius: number): PlanPoint {
   const limit = (map.border?.innerRadius ?? map.outerRadius) - radius;
   const r = Math.hypot(x, z);
   if (r <= limit) return { x, z };
@@ -264,32 +306,31 @@ export function pushInsideBorder(map: MapDef, x: number, z: number, radius: numb
  */
 export function groundHeightUnderBody(map: MapDef, x: number, z: number, radius: number): number {
   let y = groundHeight(map, x, z);
-  for (let i = 0; i < BODY_SAMPLES; i++) {
-    const a = (i / BODY_SAMPLES) * Math.PI * 2;
-    y = Math.max(y, groundHeight(map, x + Math.cos(a) * radius, z + Math.sin(a) * radius));
-  }
+  if (radius === 0) return y;
+  for (const d of BODY_EDGE) y = Math.max(y, groundHeight(map, x + d.x * radius, z + d.z * radius));
   return y;
 }
 
-const BODY_SAMPLES = 24;
+/** Unit directions to the points sampled around a body's edge. */
+const BODY_EDGE: readonly PlanPoint[] = Array.from({ length: 24 }, (_, i) => {
+  const a = (i / 24) * Math.PI * 2;
+  return { x: Math.cos(a), z: Math.sin(a) };
+});
 
 /**
  * Nudge a circular body at height `y` away from ground higher than `y + maxStep` that its edge
  * reaches (a cliff or ramp flank it ended up beside, e.g. after dropping off a ramp's side).
  */
-export function pushOffHighGround(map: MapDef, x: number, z: number, y: number, radius: number, maxStep: number): SpawnPoint {
+export function pushOffHighGround(map: MapDef, x: number, z: number, y: number, radius: number, maxStep: number): PlanPoint {
   let px = x;
   let pz = z;
   for (let pass = 0; pass < 4; pass++) {
     let sx = 0;
     let sz = 0;
-    for (let i = 0; i < BODY_SAMPLES; i++) {
-      const a = (i / BODY_SAMPLES) * Math.PI * 2;
-      const cx = Math.cos(a);
-      const cz = Math.sin(a);
-      if (groundHeight(map, px + cx * radius, pz + cz * radius) - y > maxStep) {
-        sx += cx;
-        sz += cz;
+    for (const d of BODY_EDGE) {
+      if (groundHeight(map, px + d.x * radius, pz + d.z * radius) - y > maxStep) {
+        sx += d.x;
+        sz += d.z;
       }
     }
     const len = Math.hypot(sx, sz);
@@ -394,7 +435,7 @@ function seededRandom(seed: number): () => number {
 
 /**
  * Map 2: a big terraced bowl, radius 120. Walkable slopes join three flat terraces (no ramps), a
- * 6-tall rounded wall closes the rim, and about 70 pieces of cover are generated from a fixed seed
+ * 6-tall rounded wall closes the rim, and 75 pieces of cover are generated from a fixed seed
  * on concentric lines across the flat terraces, sparser toward the rim.
  */
 function buildTerracedBowlMap(): MapDef {
@@ -406,13 +447,14 @@ function buildTerracedBowlMap(): MapDef {
     { innerRadius: 85, outerRadius: 120, y: 8 },
   ];
 
-  // Cover lines: radius, piece count. Neighbouring lines are staggered by half a gap.
+  // Cover lines: radius, piece count. Neighbouring lines are staggered by half a gap. Tuned so no
+  // walkable point is more than 3 s of walking from cover (checked in maps.test.ts).
   const lines = [
-    { radius: 20, count: 6 },
-    { radius: 52, count: 12 },
-    { radius: 68, count: 14 },
-    { radius: 95, count: 18 },
-    { radius: 109, count: 22 },
+    { radius: 18, count: 8 },
+    { radius: 51, count: 12 },
+    { radius: 69, count: 13 },
+    { radius: 93, count: 17 },
+    { radius: 111, count: 25 },
   ];
   const kinds = ["pillar", "arc", "block"] as const;
   const random = seededRandom(20261209);

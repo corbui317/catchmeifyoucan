@@ -1,4 +1,4 @@
-import { coverBounds, distanceToCover, groundHeightUnderBody, type CoverDef, type MapDef, type WallDef } from "@catchme/shared";
+import { coverBounds, distanceToCover, groundHeight, groundHeightUnderBody, type CoverDef, type MapDef, type WallDef } from "@catchme/shared";
 import { boxBlocker, type Blocker, type Vec3 } from "./collision";
 
 /** A wall as its true oriented box: the ray is moved into the wall's frame, so rotation costs nothing. */
@@ -36,6 +36,30 @@ export function borderBlocker(innerRadius: number): Blocker {
   };
 }
 
+/**
+ * Distance along a ray to the first point where `blocked` turns true: stepped every `step` up to
+ * `maxDist`, then refined by bisection. 0 if blocked at the start, null if never blocked.
+ */
+function march(blocked: (t: number) => boolean, maxDist: number, step: number): number | null {
+  if (blocked(0)) return 0;
+  let prev = 0;
+  for (let t = step; ; t += step) {
+    const cur = Math.min(t, maxDist);
+    if (blocked(cur)) {
+      let lo = prev;
+      let hi = cur;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (blocked(mid)) hi = mid;
+        else lo = mid;
+      }
+      return lo;
+    }
+    if (cur >= maxDist) return null;
+    prev = cur;
+  }
+}
+
 const GROUND_STEP = 0.2;
 
 /**
@@ -47,23 +71,7 @@ export function groundBlocker(map: MapDef): Blocker {
     hit(origin, dir, maxDist, radius) {
       const under = (t: number) =>
         origin.y + dir.y * t - radius < groundHeightUnderBody(map, origin.x + dir.x * t, origin.z + dir.z * t, radius);
-      if (under(0)) return 0;
-      let prev = 0;
-      for (let t = GROUND_STEP; ; t += GROUND_STEP) {
-        const cur = Math.min(t, maxDist);
-        if (under(cur)) {
-          let lo = prev;
-          let hi = cur;
-          for (let i = 0; i < 8; i++) {
-            const mid = (lo + hi) / 2;
-            if (under(mid)) hi = mid;
-            else lo = mid;
-          }
-          return lo;
-        }
-        if (cur >= maxDist) return null;
-        prev = cur;
-      }
+      return march(under, maxDist, GROUND_STEP);
     },
   };
 }
@@ -91,23 +99,7 @@ export function coverBlocker(piece: CoverDef, baseY: number): Blocker {
         const y = origin.y + dir.y * t;
         return y - radius < top && y + radius > baseY - 1 && distanceToCover(piece, origin.x + dir.x * t, origin.z + dir.z * t) < radius;
       };
-      if (inside(0)) return 0;
-      let prev = 0;
-      for (let t = COVER_STEP; ; t += COVER_STEP) {
-        const cur = Math.min(t, maxDist);
-        if (inside(cur)) {
-          let lo = prev;
-          let hi = cur;
-          for (let i = 0; i < 8; i++) {
-            const mid = (lo + hi) / 2;
-            if (inside(mid)) hi = mid;
-            else lo = mid;
-          }
-          return lo;
-        }
-        if (cur >= maxDist) return null;
-        prev = cur;
-      }
+      return march(inside, maxDist, COVER_STEP);
     },
   };
 }
@@ -115,10 +107,10 @@ export function coverBlocker(piece: CoverDef, baseY: number): Blocker {
 /** Every camera blocker of a map, built purely from its data. */
 export function mapBlockers(map: MapDef): Blocker[] {
   const blockers: Blocker[] = [groundBlocker(map), borderBlocker(map.border?.innerRadius ?? map.outerRadius)];
-  for (const w of map.walls) blockers.push(wallBlocker(w, groundHeightUnderBody(map, w.x, w.z, 0)));
+  for (const w of map.walls) blockers.push(wallBlocker(w, groundHeight(map, w.x, w.z)));
   for (const c of map.cover ?? []) {
     const at = coverBounds(c);
-    blockers.push(coverBlocker(c, groundHeightUnderBody(map, at.x, at.z, 0)));
+    blockers.push(coverBlocker(c, groundHeight(map, at.x, at.z)));
   }
   return blockers;
 }
