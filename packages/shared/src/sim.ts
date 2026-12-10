@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfCover, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfWall, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -98,11 +98,11 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
 }
 
 /** Keep a position inside the arena boundary and out of walls. */
-function resolve(map: MapDef, x: number, z: number): SpawnPoint {
+function resolve(map: MapDef, x: number, z: number): PlanPoint {
   let p = { x, z };
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
-    if (map.cover) for (const piece of map.cover) p = pushOutOfCover(piece, p.x, p.z, PLAYER_RADIUS);
+    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS);
   }
   return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
@@ -163,7 +163,7 @@ export function stepPlayer(
     s.faceX = i.moveX / len;
     s.faceZ = i.moveZ / len;
   }
-  const attempt = (mx: number, mz: number): SpawnPoint | null => {
+  const attempt = (mx: number, mz: number): PlanPoint | null => {
     const p = resolve(map, s.x + mx, s.z + mz);
     return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };

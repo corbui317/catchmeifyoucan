@@ -2,12 +2,12 @@ import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
   HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, groundHeight, type MapDef,
-  type Hat, type PlayerState,
+  PLAYER_RADIUS, type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { mapBlockers } from "./camera/blockers";
-import { buildMapMeshes, CAMERA_FAR } from "./map-view";
+import { buildMapMeshes, CAMERA_FAR, disposeMapMeshes } from "./map-view";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
@@ -15,6 +15,7 @@ import { mountVolumePanel } from "./audio/volume-panel";
 import { DustView } from "./dust-view";
 import { shouldEmitDust } from "./dust";
 import { createCharacter, installGltfCharacter, type CharacterVisual } from "./character-provider";
+import { CHARACTER_HEIGHT } from "./character";
 import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
@@ -52,11 +53,15 @@ let mapMeshes: THREE.Object3D | undefined;
 /** Hooks run after the map changes (prediction etc. register here). */
 const onMapChange: Array<(map: MapDef) => void> = [];
 
-/** Swap meshes and camera blockers to `map`. */
+/** Swap meshes and camera blockers to `map`, freeing the old meshes. Does nothing if `map` is already shown. */
 function applyMap(map: MapDef) {
+  if (mapMeshes && map === currentMap) return;
   currentMap = map;
   orbit.colliders = mapBlockers(map);
-  if (mapMeshes) scene.remove(mapMeshes);
+  if (mapMeshes) {
+    scene.remove(mapMeshes);
+    disposeMapMeshes(mapMeshes);
+  }
   mapMeshes = buildMapMeshes(map);
   scene.add(mapMeshes);
   for (const f of onMapChange) f(map);
@@ -103,9 +108,10 @@ const readState = (p: NetPlayer): PlayerState =>
   createPlayerState(Object.fromEntries(PLAYER_STATE_KEYS.map((k) => [k, p[k]])) as Partial<PlayerState>);
 
 async function main() {
-  await installGltfCharacter(); // no-op (code-built model stays) unless a developer added public/models/character.glb
+  // A developer-added public/models/character.glb loads while the player fills in the join form;
+  // without one the code-built model stays. Characters are only made once both are done.
   const client = new Client(serverUrl);
-  const room = await enterRoom(client);
+  const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client)]);
   // Schema is reflected from the server; keep client-side typing loose for now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const $: any = getStateCallbacks(room as any);
@@ -195,6 +201,11 @@ async function main() {
   }, TICK_DT * 1000);
 
   const dust = new DustView(scene);
+  // Reused every frame, so the render loop allocates as little as possible.
+  const pos = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const ringAt = new THREE.Vector3();
+  let glowAngle = Number.NaN;
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000;
@@ -204,7 +215,6 @@ async function main() {
     let ownStamina = 1;
 
     const me = players.get(myId);
-    const pos = new THREE.Vector3();
     const watching = isSpectating(phase, myPlayer());
     let followed: Remote | undefined;
     if (watching) {
@@ -230,14 +240,20 @@ async function main() {
         pos.set(s.x, s.y, s.z);
       }
       const speed = r.last && dt > 0 ? Math.hypot(pos.x - r.last.x, pos.z - r.last.z) / dt : 0;
+      // Dust uses the own player's predicted speed: the rendered one includes easing of server corrections.
+      const dustSpeed = id === myId ? own.horizontalSpeed() : speed;
       const airborne = pos.y - groundHeight(currentMap, pos.x, pos.z) > 0.15;
-      r.last = { x: pos.x, y: pos.y, z: pos.z };
+      if (r.last) {
+        r.last.x = pos.x;
+        r.last.y = pos.y;
+        r.last.z = pos.z;
+      } else r.last = { x: pos.x, y: pos.y, z: pos.z };
       r.phase = advancePhase(r.phase, speed, dt);
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
-      dust.emit(id, visible && shouldEmitDust({ speed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
+      dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
     dust.update(dt);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
@@ -252,8 +268,9 @@ async function main() {
     if (ring.visible && ownPos && !watching) {
       // Screen-space ring beside the character: project a point to its right, so it follows the orbiting camera.
       camera.updateMatrixWorld();
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const p = new THREE.Vector3(ownPos.x, ownPos.y + 1.2, ownPos.z).addScaledVector(right, 1.1).project(camera);
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      // Level with the character's middle, just outside its collision circle.
+      const p = ringAt.set(ownPos.x, ownPos.y + CHARACTER_HEIGHT * 0.55, ownPos.z).addScaledVector(right, PLAYER_RADIUS + 0.45).project(camera);
       if (p.z < 1) {
         staminaBar.style.display = "block";
         staminaBar.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px)`;
@@ -264,16 +281,23 @@ async function main() {
     setCompassVisible(compassOn);
     if (compassOn && me?.last) {
       // Chaser only: free runners as icons at their bearing from the camera's facing.
-      const runners = [...players.values()]
-        .filter((r) => r.last)
-        .map((r) => ({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last!.x, z: r.last!.z }));
+      const runners: Array<{ role: string; caught: boolean; color: string; x: number; z: number }> = [];
+      for (const r of players.values()) {
+        if (r.last) runners.push({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last.x, z: r.last.z });
+      }
       drawCompass(orbit.yaw, compassIcons(role, phase, orbit.yaw, me.last, runners));
     }
     {
       // Runner threat glow: direction toward the chaser relative to the camera, never position.
       let target = 0;
       let angle = 0;
-      const chaserP = [...players.values()].find((r) => r.net.role === "chaser" && r.last);
+      let chaserP: Remote | undefined;
+      for (const r of players.values()) {
+        if (r.net.role === "chaser" && r.last) {
+          chaserP = r;
+          break;
+        }
+      }
       if (chaserP?.last && me?.last && showThreatGlow(role, myPlayer()?.caught ?? false, phase)) {
         const g = threatGlow(orbit.yaw, me.last, chaserP.last);
         target = g.intensity;
@@ -282,9 +306,13 @@ async function main() {
       threatShown = fadeToward(threatShown, target, dt);
       if (target > 0) threatEl.dataset.angle = String(angle);
       const a = Number(threatEl.dataset.angle ?? 0);
-      const anchor = glowAnchor(a);
       threatEl.style.opacity = String(threatShown < 0.01 ? 0 : threatShown);
-      threatEl.style.background = `radial-gradient(ellipse 60% 60% at ${anchor.x * 100}% ${anchor.y * 100}%, rgba(255,20,20,0.85) 0%, rgba(255,20,20,0) 100%)`;
+      if (a !== glowAngle) {
+        // Rebuild the gradient only when the direction changes.
+        glowAngle = a;
+        const anchor = glowAnchor(a);
+        threatEl.style.background = `radial-gradient(ellipse 60% 60% at ${anchor.x * 100}% ${anchor.y * 100}%, rgba(255,20,20,0.85) 0%, rgba(255,20,20,0) 100%)`;
+      }
     }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };

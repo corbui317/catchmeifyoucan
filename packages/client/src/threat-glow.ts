@@ -1,8 +1,8 @@
 /** Runner threat glow: a red screen-edge glow toward the chaser. Pure rules, so they are testable. */
+import { inRound } from "./hud-rules";
 
 export const GLOW_RANGE = 25;
 
-const inRound = (phase: string) => phase === "headstart" || phase === "running";
 
 /** Only free runners, during a round (head start included), see the glow. */
 export function showThreatGlow(role: string, caught: boolean, phase: string): boolean {

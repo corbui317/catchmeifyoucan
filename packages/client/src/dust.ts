@@ -1,7 +1,12 @@
 /** Sprint dust: pure emit rule and a fixed-size particle pool, kept free of Three.js so it can be unit-tested. */
+import { DIVE_NONE, TUNING } from "@catchme/shared";
 
-/** Halfway between the fastest walk (chaser, 6.6) and the slowest sprint (runner, 9.6) in world units per second. */
-export const SPRINT_SPEED = 8;
+/** Fastest walk: the chaser's boosted run speed. */
+const FASTEST_WALK = TUNING.moveSpeed * TUNING.chaserSpeedMultiplier;
+/** Slowest sprint: a runner's sprint, with no chaser boost. */
+const SLOWEST_SPRINT = TUNING.moveSpeed * TUNING.sprintMultiplier;
+/** Halfway between the fastest walk and the slowest sprint, in world units per second. */
+export const SPRINT_SPEED = (FASTEST_WALK + SLOWEST_SPRINT) / 2;
 
 export interface DustInput {
   speed: number;
@@ -13,7 +18,7 @@ export interface DustInput {
 
 /** Only a sprint on the ground kicks up dust: not walking, jumping, diving or lying knocked down. */
 export function shouldEmitDust(i: DustInput): boolean {
-  return !i.caught && !i.airborne && i.dive === 0 && i.speed >= SPRINT_SPEED;
+  return !i.caught && !i.airborne && i.dive === DIVE_NONE && i.speed >= SPRINT_SPEED;
 }
 
 export const DUST_CAPACITY = 96;
