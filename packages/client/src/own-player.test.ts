@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAP_1, NO_INPUT, TICK_DT, createPlayerState, spawnState, stepPlayer, type PlayerInput, type PlayerState } from "@catchme/shared";
+import { MAP_1, NO_INPUT, TICK_DT, TUNING, createPlayerState, spawnState, stepPlayer, type PlayerInput, type PlayerState } from "@catchme/shared";
 import { OwnPlayer, movementFrozen } from "./own-player";
+import { SPRINT_SPEED } from "./dust";
 
 const TICK_MS = TICK_DT * 1000;
 const start = () => spawnState({ x: 0, z: 18 }, MAP_1);
@@ -66,6 +67,17 @@ describe("own player prediction", () => {
     expect(own.offset.x).toBeCloseTo(0.5, 9);
     own.decay(1);
     expect(Math.abs(own.offset.x)).toBeLessThan(0.001);
+  });
+
+  it("reports walking speed, not a burst, when a correction arrives mid-walk", () => {
+    const own = new OwnPlayer(start(), MAP_1);
+    const inputs = run(6);
+    inputs.forEach((i, n) => own.tick(i, n * TICK_MS));
+    expect(own.horizontalSpeed()).toBeCloseTo(TUNING.moveSpeed, 6);
+    const first = stepPlayer(start(), inputs[0]!);
+    own.onServerState({ ...first, x: first.x - 0.5 }, 1);
+    expect(own.horizontalSpeed()).toBeCloseTo(TUNING.moveSpeed, 6);
+    expect(own.horizontalSpeed()).toBeLessThan(SPRINT_SPEED);
   });
 
   it("snaps on a large correction (teleport to a spawn)", () => {

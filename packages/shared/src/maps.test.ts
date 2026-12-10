@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BIG_MAP_ID, DEFAULT_MAP_ID, MAPS, MAP_1, MAP_2, PLAYER_RADIUS, TUNING, distanceToCover, getMap, groundHeight, isMapId,
+  BIG_MAP_ID, DEFAULT_MAP_ID, MAPS, MAP_1, MAP_2, PLAYER_RADIUS, TUNING, distanceToCover, getMap, groundHeight, isMapId, pushOutOfCover, pushOutOfMapCover,
   runnerSpawns, suggestMapId,
 } from "./index";
 
@@ -67,14 +67,12 @@ describe("Map 2 cover", () => {
     for (const kind of ["pillar", "arc", "block"]) expect(cover.some((c) => c.kind === kind)).toBe(true);
   });
 
-  it("keeps every walkable point within about 3 seconds of run time to cover, a bit more on the rim", () => {
-    const limitInner = 3 * TUNING.moveSpeed + 0.5;
-    const limitRim = 3.5 * TUNING.moveSpeed;
-    for (let x = -119; x <= 119; x += 2) {
-      for (let z = -119; z <= 119; z += 2) {
-        const r = Math.hypot(x, z);
-        if (r > 119) continue;
-        expect(nearest(x, z), `(${x}, ${z})`).toBeLessThanOrEqual(r <= 100 ? limitInner : limitRim);
+  it("keeps every walkable point, rim included, within 3 seconds of walking to cover", () => {
+    const limit = 3 * TUNING.moveSpeed;
+    for (let x = -119; x <= 119; x += 1) {
+      for (let z = -119; z <= 119; z += 1) {
+        if (Math.hypot(x, z) > 119) continue;
+        expect(nearest(x, z), `(${x}, ${z})`).toBeLessThanOrEqual(limit);
       }
     }
   });
@@ -105,5 +103,19 @@ describe("Map 2 cover", () => {
     }
     for (const p of runnerSpawns(MAP_2, 8)) expect(Math.hypot(p.x, p.z)).toBeGreaterThan(85);
     expect(MAP_2.chaserSpawn).toEqual({ x: 0, z: 0 });
+  });
+});
+
+describe("pushOutOfMapCover", () => {
+  it("matches pushing against every piece in turn, while skipping distant ones", () => {
+    for (let x = -118; x <= 118; x += 1.7) {
+      for (let z = -118; z <= 118; z += 1.3) {
+        let naive = { x, z };
+        for (const piece of MAP_2.cover!) naive = pushOutOfCover(piece, naive.x, naive.z, PLAYER_RADIUS);
+        const fast = pushOutOfMapCover(MAP_2, x, z, PLAYER_RADIUS);
+        expect(fast.x).toBeCloseTo(naive.x, 9);
+        expect(fast.z).toBeCloseTo(naive.z, 9);
+      }
+    }
   });
 });

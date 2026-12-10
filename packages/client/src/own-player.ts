@@ -83,6 +83,15 @@ export class OwnPlayer {
     this.offset.z *= k;
   }
 
+  /**
+   * Horizontal speed over the last predicted tick (units/s). Unlike the rendered position, this leaves out
+   * the easing of server corrections, so a correction never reads as a burst of speed.
+   */
+  horizontalSpeed(): number {
+    const cur = this.predictor.state;
+    return Math.hypot(cur.x - this.prev.x, cur.z - this.prev.z) / TICK_DT;
+  }
+
   /** Position to draw at time `now` (ms): blended between the last two predicted ticks, plus the offset. */
   renderPosition(now: number): Vec3 {
     const a = Math.min(1, Math.max(0, (now - this.lastTickAt) / (TICK_DT * 1000)));
