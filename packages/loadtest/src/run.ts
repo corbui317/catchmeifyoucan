@@ -4,7 +4,7 @@
  *   npm run loadtest                       start a local server, run, stop it
  *   npm run loadtest -- --url wss://host   test a remote server (it must expose /health)
  *
- * Options: --url <ws url>  --bots <2-8>  --seconds <30-600 round length>
+ * Options: --url <ws url>  --bots <2-8>  --seconds <30-600 round length>  --map <map id, default map1>
  * Bytes are WebSocket payload bytes counted at the bots (headers and TLS not included).
  */
 import { spawn, type ChildProcess } from "node:child_process";
@@ -22,6 +22,7 @@ function arg(name: string, fallback: string): string {
 const botCount = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Number(arg("bots", String(MAX_PLAYERS)))));
 const roundSeconds = clampRoundSeconds(arg("seconds", "60"));
 const remoteUrl = arg("url", "");
+const mapId = arg("map", "map1");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function startLocalServer(port: number): Promise<ChildProcess> {
@@ -61,7 +62,7 @@ async function main() {
   process.on("SIGINT", () => (stop(), process.exit(130)));
 
   try {
-    console.log(`Server: ${wsUrl}. Joining ${botCount} bots, round length ${roundSeconds}s.`);
+    console.log(`Server: ${wsUrl}. Joining ${botCount} bots on ${mapId}, round length ${roundSeconds}s.`);
     const client = new Client(wsUrl);
     let bytesToBots = 0;
     let bytesFromBots = 0;
@@ -79,6 +80,10 @@ async function main() {
 
     const host = bots[0]!.room;
     const state = host.state as { phase: string; winner: string; players: Map<string, Seen> };
+    // Picking a map resets the round length to that map's default, so set the length after it.
+    host.send("setMap", mapId);
+    await sleep(200);
+    if ((host.state as { mapId?: string }).mapId !== mapId) throw new Error(`could not pick map "${mapId}"`);
     host.send("setRoundLength", roundSeconds);
     await sleep(200);
     const before = await sample(wsUrl);
