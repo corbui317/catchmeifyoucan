@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAP_1, type MapDef } from "@catchme/shared";
-import { mapBlockers, wallBlocker, borderBlocker, groundBlocker } from "./blockers";
+import { MAP_1, MAP_2, type CoverDef, type MapDef } from "@catchme/shared";
+import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
 import { clampCameraDistance, type Vec3 } from "./collision";
 
 const R = 0.4;
@@ -72,5 +72,70 @@ describe("mapBlockers", () => {
     expect(mapBlockers(MAP_1)).toHaveLength(2 + MAP_1.walls.length);
     const d = clampCameraDistance({ x: 0, y: 1.5, z: 0 }, unit(1, 0, 0), 20, mapBlockers(tiny), R);
     expect(d).toBeCloseTo(4 - R);
+  });
+});
+
+describe("round cover shapes", () => {
+  const pillar: CoverDef = { kind: "pillar", x: 10, z: 0, radius: 1.5, height: 4 };
+  const arc: CoverDef = { kind: "arc", cx: 0, cz: 0, radius: 10, startAngle: -0.4, endAngle: 0.4, halfThickness: 0.6, height: 3.5 };
+  const block: CoverDef = { kind: "block", x: 10, z: 0, angle: Math.PI / 4, halfX: 3, halfZ: 1.5, cornerRadius: 0.8, height: 3.5 };
+  const o = { x: 0, y: 1.5, z: 0 };
+
+  it("stops the camera in front of a pillar, at its true round surface", () => {
+    const d = clampCameraDistance(o, unit(1, 0, 0), 20, [coverBlocker(pillar, 0)], R);
+    expect(d).toBeCloseTo(10 - 1.5 - R, 1);
+    // Just outside the round surface the ray passes; just inside it, it is blocked.
+    expect(coverBlocker(pillar, 0).hit({ x: 0, y: 1.5, z: 1.5 + R + 0.05 }, unit(1, 0, 0), 20, R)).toBeNull();
+    expect(coverBlocker(pillar, 0).hit({ x: 0, y: 1.5, z: 1.5 + R - 0.05 }, unit(1, 0, 0), 20, R)).not.toBeNull();
+    expect(coverBlocker(pillar, 0).hit({ x: 8.7, y: 1.5, z: 2.2 }, unit(0, 0, 1), 2, R)).toBeNull();
+  });
+
+  it("stops the camera at a curved wall's outer face and passes beside its ends", () => {
+    const b = coverBlocker(arc, 0);
+    expect(clampCameraDistance(o, unit(1, 0, 0), 20, [b], R)).toBeCloseTo(10 - 0.6 - R, 1);
+    // Through the gap beside the arc's end (the arc spans only about +-23 degrees).
+    expect(b.hit(o, unit(0, 0, 1), 20, R)).toBeNull();
+    expect(b.hit({ x: 9, y: 1.5, z: 8 }, unit(1, 0, 0), 5, R)).toBeNull();
+  });
+
+  it("stops the camera at a rounded block's rotated face and corner", () => {
+    const b = coverBlocker(block, 0);
+    const d = clampCameraDistance(o, unit(1, 0, 0), 20, [b], R);
+    expect(d).toBeGreaterThan(5);
+    expect(d).toBeLessThan(10);
+    // The empty bounding-box corner of the rotated block is clear.
+    expect(b.hit({ x: 12.4, y: 1.5, z: -2.6 }, unit(0, 0, 1), 0.5, 0.05)).toBeNull();
+  });
+
+  it("lets the camera pass over the top of a piece but not through its roof", () => {
+    const b = coverBlocker(pillar, 0);
+    expect(b.hit({ x: 0, y: 8, z: 0 }, unit(1, 0, 0), 20, R)).toBeNull();
+    const down = b.hit({ x: 6, y: 8, z: 0 }, unit(1, -1, 0), 20, R);
+    expect(down).not.toBeNull();
+    expect(down!).toBeGreaterThan(2);
+  });
+
+  it("raises a piece standing on a terrace to the terrace's height", () => {
+    const high = coverBlocker({ kind: "pillar", x: 10, z: 0, radius: 1.5, height: 4 }, 8);
+    expect(high.hit({ x: 0, y: 9, z: 0 }, unit(1, 0, 0), 20, R)).not.toBeNull();
+    expect(high.hit({ x: 0, y: 1, z: 0 }, unit(1, 0, 0), 20, R)).toBeNull();
+  });
+
+  it("builds every Map 2 cover piece, the border and the terrain into mapBlockers", () => {
+    expect(mapBlockers(MAP_2).length).toBe(2 + MAP_2.cover!.length);
+  });
+});
+
+describe("Map 2 slopes", () => {
+  const g = groundBlocker(MAP_2);
+  it("blocks the camera dipping into a slope", () => {
+    // Height on the lower slope at r=40 is 2: a camera aimed down at it must stop above it.
+    const hit = g.hit({ x: 40, y: 6, z: 0 }, unit(0, -1, 0), 10, R);
+    expect(hit).not.toBeNull();
+    expect(6 - hit!).toBeGreaterThan(2);
+    expect(6 - hit!).toBeLessThan(2 + R + 0.6);
+  });
+  it("blocks a camera pushed horizontally into the rising ground", () => {
+    expect(g.hit({ x: 38, y: 1.2, z: 0 }, unit(1, 0, 0), 10, R)).not.toBeNull();
   });
 });

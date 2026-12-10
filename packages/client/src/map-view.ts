@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MAP_1, type MapDef } from "@catchme/shared";
+import { MAP_1, coverBounds, groundHeight, type CoverDef, type MapDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
 export const CAMERA_FAR = 1000;
 
-const RING_COLORS = [0xffd166, 0x06d6a0, 0x4cc9f0];
+const RING_COLORS = [0xffd166, 0x06d6a0, 0x4cc9f0, 0xf4a261, 0x90be6d];
+const COVER_COLORS = { pillar: 0x9b5de5, arc: 0xf15bb5, block: 0x00bbf9 };
 const RAMP_COLOR = 0xef476f;
 const WALL_COLOR = 0x9b5de5;
 const BORDER_COLOR = 0xf8f9fa;
@@ -66,22 +67,81 @@ function toonMesh(geo: THREE.BufferGeometry, color: number): THREE.Mesh {
   return mesh;
 }
 
-/** Ring cross-section (radius, height) with rounded top corners. */
-function ringProfile(inner: number, outer: number, top: number): THREE.Vector2[] {
-  const r = Math.min(BEVEL, (outer - inner) / 2, Math.max(0.01, top - BASE_Y));
+/**
+ * Ring cross-section (radius, height). Top corners are rounded where the ring meets a cliff and
+ * left sharp where it joins a neighbour at the same height (flat to slope), so terraces read as one surface.
+ */
+function ringProfile(ring: RingDef, roundInner: boolean, roundOuter: boolean): THREE.Vector2[] {
+  const { innerRadius: inner, outerRadius: outer } = ring;
+  const yIn = ring.y;
+  const yOut = ring.endY ?? ring.y;
   const pts: THREE.Vector2[] = [new THREE.Vector2(inner, BASE_Y), new THREE.Vector2(outer, BASE_Y)];
   const steps = 4;
-  // Outer top corner, then inner top corner, each a quarter circle.
-  for (let i = 0; i <= steps; i++) {
-    const a = (i / steps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(outer - r + Math.cos(a) * r, top - r + Math.sin(a) * r));
+  if (roundOuter) {
+    const r = Math.min(BEVEL, (outer - inner) / 2, Math.max(0.01, yOut - BASE_Y));
+    for (let i = 0; i <= steps; i++) {
+      const a = (i / steps) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(outer - r + Math.cos(a) * r, yOut - r + Math.sin(a) * r));
+    }
+  } else {
+    pts.push(new THREE.Vector2(outer, yOut));
   }
-  for (let i = 0; i <= steps; i++) {
-    const a = Math.PI / 2 + (i / steps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(inner + r + Math.cos(a) * r, top - r + Math.sin(a) * r));
+  if (roundInner) {
+    const r = Math.min(BEVEL, (outer - inner) / 2, Math.max(0.01, yIn - BASE_Y));
+    for (let i = 0; i <= steps; i++) {
+      const a = Math.PI / 2 + (i / steps) * (Math.PI / 2);
+      pts.push(new THREE.Vector2(inner + r + Math.cos(a) * r, yIn - r + Math.sin(a) * r));
+    }
+  } else {
+    pts.push(new THREE.Vector2(inner, yIn));
   }
   pts.push(new THREE.Vector2(inner, BASE_Y));
   return pts;
+}
+
+/** A cover piece's mesh, standing on the ground at `baseY` and reaching down to the map's base. */
+function coverMesh(c: CoverDef, baseY: number): THREE.Mesh {
+  const color = COVER_COLORS[c.kind];
+  const top = baseY + c.height;
+  if (c.kind === "pillar") {
+    const r = c.radius;
+    const b = Math.min(BEVEL, r / 2);
+    const profile = [new THREE.Vector2(r, BASE_Y), new THREE.Vector2(r, top - b)];
+    for (let i = 1; i <= 4; i++) {
+      const a = (i / 4) * (Math.PI / 2);
+      profile.push(new THREE.Vector2(r - b + Math.cos(a) * b, top - b + Math.sin(a) * b));
+    }
+    profile.push(new THREE.Vector2(0, top));
+    const mesh = toonMesh(new THREE.LatheGeometry(profile, 24), color);
+    mesh.position.set(c.x, 0, c.z);
+    return mesh;
+  }
+  if (c.kind === "arc") {
+    // Plan-view outline (shape y is world z): an arc band with round ends, extruded and bevelled.
+    const bevel = 0.12;
+    const R = c.radius;
+    const ht = c.halfThickness - bevel;
+    const a0 = c.startAngle;
+    const a1 = c.endAngle;
+    const shape = new THREE.Shape();
+    shape.moveTo(Math.cos(a0) * (R + ht), Math.sin(a0) * (R + ht));
+    shape.absarc(0, 0, R + ht, a0, a1, false);
+    shape.absarc(Math.cos(a1) * R, Math.sin(a1) * R, ht, a1, a1 + Math.PI, false);
+    shape.absarc(0, 0, R - ht, a1, a0, true);
+    shape.absarc(Math.cos(a0) * R, Math.sin(a0) * R, ht, a0 + Math.PI, a0 + 2 * Math.PI, false);
+    const depth = top - BASE_Y - 2 * bevel;
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
+    // Extrusion runs along +z; stand it up (y' = -z, z' = y) so its top face sits at `top`.
+    geo.rotateX(Math.PI / 2);
+    geo.translate(c.cx, top - bevel, c.cz);
+    return toonMesh(geo, color);
+  }
+  const size = [c.halfX * 2, c.height - BASE_Y, c.halfZ * 2] as const;
+  const radius = Math.min(c.cornerRadius, ...size.map((v) => v / 2.01));
+  const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 4, radius), color);
+  mesh.position.set(c.x, (top + BASE_Y) / 2, c.z);
+  mesh.rotation.y = -c.angle;
+  return mesh;
 }
 
 /** Default provider: rounded, toon-shaded, outlined meshes built only from map data. */
@@ -89,8 +149,13 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
   build(map) {
     const group = new THREE.Group();
 
+    const topAt = (ring: RingDef, outer: boolean) => (outer ? (ring.endY ?? ring.y) : ring.y);
     map.rings.forEach((ring, i) => {
-      const geo = new THREE.LatheGeometry(ringProfile(ring.innerRadius, ring.outerRadius, ring.y), RING_SEGMENTS);
+      const inner = map.rings[i - 1];
+      const outer = map.rings[i + 1];
+      const roundInner = !inner || topAt(inner, true) !== ring.y;
+      const roundOuter = !outer || topAt(ring, true) !== outer.y;
+      const geo = new THREE.LatheGeometry(ringProfile(ring, roundInner, roundOuter), RING_SEGMENTS);
       group.add(toonMesh(geo, RING_COLORS[i % RING_COLORS.length]!));
     });
 
@@ -125,6 +190,11 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
       mesh.position.set(w.x, baseY + w.height / 2, w.z);
       mesh.rotation.y = -w.angle;
       group.add(mesh);
+    }
+
+    for (const c of map.cover ?? []) {
+      const at = coverBounds(c);
+      group.add(coverMesh(c, groundHeight(map, at.x, at.z)));
     }
 
     if (map.border) {
