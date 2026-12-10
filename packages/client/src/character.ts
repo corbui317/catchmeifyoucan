@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Hat } from "@catchme/shared";
 import type { Pose } from "./pose";
 import type { CharacterVisual } from "./character-provider";
+import { toonGradient } from "./toon";
 
 const SKIN = 0xf1c9a5;
 const CHASER_RED = 0xff2200;
@@ -9,17 +10,10 @@ const OUTLINE = 0x1a1a24;
 const HIPS = 0.3;
 /** Uniform size of the whole model. Tuned so every pose (except knock-down) fits inside the collision circle. */
 export const MODEL_SCALE = 0.56;
-
-let toonGradient: THREE.DataTexture | null = null;
-/** Three hard light bands: the "toon" look. Shared by every cartoon material. */
-function gradient() {
-  if (!toonGradient) {
-    toonGradient = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-    toonGradient.minFilter = toonGradient.magFilter = THREE.NearestFilter;
-    toonGradient.needsUpdate = true;
-  }
-  return toonGradient;
-}
+/** Top of the head in model units (hips plus the head's center and radius), before scaling. */
+const HEAD_TOP = HIPS + 0.6 + 0.25;
+/** Height of the standing character above its feet, hat excluded, in world units. */
+export const CHARACTER_HEIGHT = HEAD_TOP * MODEL_SCALE;
 
 /** The default, code-built player: a bean body, big round head, big eyes and stubby rounded limbs. Origin is at the feet. */
 export class CartoonCharacter implements CharacterVisual {
@@ -31,7 +25,7 @@ export class CartoonCharacter implements CharacterVisual {
   private readonly armR: THREE.Group;
   private readonly materials: THREE.MeshToonMaterial[] = [];
   private readonly outlineMats: THREE.MeshBasicMaterial[] = [];
-  private readonly halo: THREE.Mesh;
+  private readonly cue = new ChaserCue(CHARACTER_HEIGHT);
   private lie = 0;
 
   constructor(color: string, hat: Hat) {
@@ -73,20 +67,12 @@ export class CartoonCharacter implements CharacterVisual {
     this.tilt.scale.setScalar(MODEL_SCALE);
     this.tilt.position.y = HIPS * MODEL_SCALE;
 
-    // Chaser highlight: a red outline plus a glowing ground ring (kept inside the collision circle).
-    this.halo = new THREE.Mesh(
-      new THREE.RingGeometry(0.32, 0.47, 32),
-      new THREE.MeshBasicMaterial({ color: CHASER_RED, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    this.halo.rotation.x = -Math.PI / 2;
-    this.halo.position.y = 0.05;
-    this.halo.visible = false;
-
-    this.root.add(this.tilt, this.halo);
+    // Chaser highlight: a red outline and tint, plus the shared ground ring and head marker.
+    this.root.add(this.tilt, this.cue.root);
   }
 
   setChaser(on: boolean) {
-    this.halo.visible = on;
+    this.cue.visible = on;
     for (const m of this.materials) m.emissive.setHex(on ? 0x661100 : 0x000000);
     for (const m of this.outlineMats) m.color.setHex(on ? CHASER_RED : OUTLINE);
   }
@@ -106,7 +92,7 @@ export class CartoonCharacter implements CharacterVisual {
     this.tilt.position.y = (HIPS + p.bob - this.lie * 0.2 - (p.pitch > 1 ? 0.12 : 0)) * k;
     // Diving lays the long body flat: slide it back so its middle, not its hips, sits over the collision circle.
     this.tilt.position.z = Math.sin(Math.min(1, Math.abs(p.pitch) / (Math.PI / 2)) * (Math.PI / 2)) * 0.3 * k;
-    this.halo.rotation.z += dt * 2;
+    this.cue.update(dt);
   }
 
   dispose() {
@@ -119,7 +105,7 @@ export class CartoonCharacter implements CharacterVisual {
   }
 
   private mat(color: THREE.Color) {
-    const m = new THREE.MeshToonMaterial({ color, gradientMap: gradient() });
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: toonGradient() });
     this.materials.push(m);
     return m;
   }
@@ -152,46 +138,98 @@ export class CartoonCharacter implements CharacterVisual {
   }
 
   private buildHat(hat: Hat): THREE.Object3D | null {
-    const hatMat = (c: number) => this.mat(new THREE.Color(c));
-    const g = new THREE.Group();
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, scale?: [number, number, number]) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      if (scale) m.scale.set(...scale);
-      m.add(this.outlineOf(geo, 1.12));
-      g.add(m);
-    };
-    switch (hat) {
-      case "cap": {
-        const blue = hatMat(0x2255cc);
-        add(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue);
-        add(new THREE.CapsuleGeometry(0.05, 0.3, 4, 8), blue, 0, 0.02, -0.34, [1, 0.5, 1]);
-        g.children[1]!.rotation.z = Math.PI / 2;
-        break;
-      }
-      case "tophat": {
-        const black = hatMat(0x222222);
-        add(new THREE.CylinderGeometry(0.22, 0.24, 0.3, 16), black, 0, 0.15);
-        add(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 20), black, 0, 0.02);
-        break;
-      }
-      case "crown": {
-        const gold = hatMat(0xffcc00);
-        add(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 16), gold, 0, 0.09);
-        for (let k = 0; k < 5; k++) {
-          const a = (k / 5) * Math.PI * 2;
-          add(new THREE.SphereGeometry(0.075, 10, 8), gold, Math.cos(a) * 0.26, 0.22, Math.sin(a) * 0.26);
-        }
-        break;
-      }
-      case "party": {
-        add(new THREE.ConeGeometry(0.25, 0.42, 16), hatMat(0xff66cc), 0, 0.21);
-        add(new THREE.SphereGeometry(0.06, 10, 8), hatMat(0xffee55), 0, 0.44);
-        break;
-      }
-      default:
-        return null;
+    return buildHat(hat, (c) => this.mat(new THREE.Color(c)), (geo, grow) => this.outlineOf(geo, grow));
+  }
+}
+
+/**
+ * A hat as a small group, origin at its base. `mat` makes a material from a color and `outline` an
+ * outline hull for a geometry, so each character decides how its hats are shaded and recolored.
+ */
+export function buildHat(
+  hat: Hat,
+  mat: (color: number) => THREE.Material,
+  outline: (geo: THREE.BufferGeometry, grow: number) => THREE.Object3D,
+): THREE.Object3D | null {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, scale?: [number, number, number]) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    if (scale) mesh.scale.set(...scale);
+    mesh.add(outline(geo, 1.12));
+    g.add(mesh);
+  };
+  switch (hat) {
+    case "cap": {
+      const blue = mat(0x2255cc);
+      add(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), blue);
+      add(new THREE.CapsuleGeometry(0.05, 0.3, 4, 8), blue, 0, 0.02, -0.34, [1, 0.5, 1]);
+      g.children[1]!.rotation.z = Math.PI / 2;
+      break;
     }
-    return g;
+    case "tophat": {
+      const black = mat(0x222222);
+      add(new THREE.CylinderGeometry(0.22, 0.24, 0.3, 16), black, 0, 0.15);
+      add(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 20), black, 0, 0.02);
+      break;
+    }
+    case "crown": {
+      const gold = mat(0xffcc00);
+      add(new THREE.CylinderGeometry(0.28, 0.28, 0.18, 16), gold, 0, 0.09);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        add(new THREE.SphereGeometry(0.075, 10, 8), gold, Math.cos(a) * 0.26, 0.22, Math.sin(a) * 0.26);
+      }
+      break;
+    }
+    case "party": {
+      add(new THREE.ConeGeometry(0.25, 0.42, 16), mat(0xff66cc), 0, 0.21);
+      add(new THREE.SphereGeometry(0.06, 10, 8), mat(0xffee55), 0, 0.44);
+      break;
+    }
+    default:
+      return null;
+  }
+  return g;
+}
+
+/**
+ * The chaser highlight every character carries: a spinning red ground ring (inside the collision circle)
+ * and a bobbing red marker above the head, so the chaser reads at a glance even from across Map 2.
+ */
+export class ChaserCue {
+  readonly root = new THREE.Group();
+  private readonly halo: THREE.Mesh;
+  private readonly marker: THREE.Mesh;
+  private readonly markerY: number;
+  private t = 0;
+
+  /** `headTop` is the height of the top of the character (hat excluded) above its feet. */
+  constructor(headTop: number) {
+    const red = new THREE.MeshBasicMaterial({ color: CHASER_RED, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+    this.halo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.47, 32), red);
+    this.halo.rotation.x = -Math.PI / 2;
+    this.halo.position.y = 0.05;
+    // A point-down cone: the classic "it" marker.
+    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 16), new THREE.MeshBasicMaterial({ color: CHASER_RED }));
+    this.marker.rotation.x = Math.PI;
+    this.marker.add(new THREE.Mesh(this.marker.geometry, new THREE.MeshBasicMaterial({ color: OUTLINE, side: THREE.BackSide })));
+    this.marker.children[0]!.scale.setScalar(1.25);
+    this.markerY = headTop + 0.45;
+    this.marker.position.y = this.markerY;
+    this.root.add(this.halo, this.marker);
+    this.root.visible = false;
+  }
+
+  set visible(on: boolean) {
+    this.root.visible = on;
+  }
+
+  /** Spin the ring and bob the marker. */
+  update(dt: number) {
+    this.t += dt;
+    this.halo.rotation.z += dt * 2;
+    this.marker.position.y = this.markerY + Math.sin(this.t * 4) * 0.06;
+    this.marker.rotation.y += dt * 2;
   }
 }

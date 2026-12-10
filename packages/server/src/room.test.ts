@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { MAP_1, MAPS, type MapDef } from "@catchme/shared";
+import { MAP_1, MAP_2, MAPS, groundHeight, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -231,6 +231,21 @@ describe("round loop", () => {
     await until(() => room.state.phase === "headstart");
     expect(room.state.chaserId).not.toBe(first);
     expect(room.state.players.get(late.sessionId)?.role).not.toBe("spectator");
+  });
+
+  it("lets the host change the map on the end-of-round screen and stands everyone on its outer ring", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    (room as unknown as { round: { timeLeft: number } }).round.timeLeft = 0.1;
+    await until(() => room.state.phase === "ended");
+    clients[0]!.send("setMap", MAP_2.id);
+    await until(() => room.state.mapId === MAP_2.id);
+    expect(room.state.roundSeconds).toBe(MAP_2.defaultRoundSeconds);
+    room.state.players.forEach((p) => {
+      expect(Math.hypot(p.x, p.z)).toBeCloseTo(MAP_2.runnerSpawnRadius, 1);
+      expect(p.y).toBe(groundHeight(MAP_2, p.x, p.z));
+    });
   });
 });
 

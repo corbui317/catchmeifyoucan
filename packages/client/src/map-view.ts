@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { MAP_1, coverBounds, groundHeight, type CoverDef, type MapDef, type RingDef } from "@catchme/shared";
+import { toonGradient } from "./toon";
+import { coverBounds, groundHeight, type CoverDef, type MapDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
 export const CAMERA_FAR = 1000;
@@ -16,6 +17,8 @@ const OUTLINE_WIDTH = 0.08;
 const BASE_Y = -1;
 const RING_SEGMENTS = 48;
 const BEVEL = 0.25;
+/** Bevel on extruded shapes (curved walls, ramps). */
+const EXTRUDE_BEVEL = 0.12;
 
 /**
  * Seam for map visuals. The default provider builds shapes from map data; a developer-added glTF
@@ -23,17 +26,6 @@ const BEVEL = 0.25;
  */
 export interface MapVisualProvider {
   build(map: MapDef): THREE.Object3D;
-}
-
-let gradient: THREE.DataTexture | undefined;
-/** Three-band ramp for toon shading. */
-function toonGradient(): THREE.DataTexture {
-  if (!gradient) {
-    gradient = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-    gradient.needsUpdate = true;
-  }
-  return gradient;
 }
 
 const toon = (color: number) =>
@@ -118,7 +110,7 @@ function coverMesh(c: CoverDef, baseY: number): THREE.Mesh {
   }
   if (c.kind === "arc") {
     // Plan-view outline (shape y is world z): an arc band with round ends, extruded and bevelled.
-    const bevel = 0.12;
+    const bevel = EXTRUDE_BEVEL;
     const R = c.radius;
     const ht = c.halfThickness - bevel;
     const a0 = c.startAngle;
@@ -136,7 +128,7 @@ function coverMesh(c: CoverDef, baseY: number): THREE.Mesh {
     geo.translate(c.cx, top - bevel, c.cz);
     return toonMesh(geo, color);
   }
-  const size = [c.halfX * 2, c.height - BASE_Y, c.halfZ * 2] as const;
+  const size = [c.halfX * 2, top - BASE_Y, c.halfZ * 2] as const;
   const radius = Math.min(c.cornerRadius, ...size.map((v) => v / 2.01));
   const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 4, radius), color);
   mesh.position.set(c.x, (top + BASE_Y) / 2, c.z);
@@ -167,7 +159,7 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
         new THREE.Vector2(r.length / 2, r.highY),
         new THREE.Vector2(-r.length / 2, r.lowY),
       ]);
-      const bevel = 0.12;
+      const bevel = EXTRUDE_BEVEL;
       const geo = new THREE.ExtrudeGeometry(shape, {
         depth: r.width - bevel * 2,
         bevelEnabled: true,
@@ -183,7 +175,7 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
     }
 
     for (const w of map.walls) {
-      const baseY = map.rings.filter((ring) => Math.hypot(w.x, w.z) >= ring.innerRadius).at(-1)!.y;
+      const baseY = groundHeight(map, w.x, w.z);
       const size = [w.halfLength * 2, w.height, w.halfThickness * 2] as const;
       const radius = Math.min(BEVEL, ...size.map((s) => s / 2.01));
       const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), WALL_COLOR);
@@ -215,6 +207,19 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
 };
 
 /** Build the visuals for a map. Pass a different provider to swap in glTF art. */
-export function buildMapMeshes(map: MapDef = MAP_1, provider: MapVisualProvider = codeBuiltMapVisuals): THREE.Object3D {
+export function buildMapMeshes(map: MapDef, provider: MapVisualProvider = codeBuiltMapVisuals): THREE.Object3D {
   return provider.build(map);
+}
+
+/**
+ * Free the GPU memory held by map visuals built here: every geometry, and every material except the
+ * shared outline. Call after removing them from the scene, e.g. when the host switches maps.
+ */
+export function disposeMapMeshes(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.geometry.dispose();
+    const mats: THREE.Material[] = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (m !== outlineMaterial) m.dispose();
+  });
 }

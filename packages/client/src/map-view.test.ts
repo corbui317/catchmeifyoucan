@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { MAP_1, MAP_2, type MapDef } from "@catchme/shared";
-import { buildMapMeshes, CAMERA_FAR, type MapVisualProvider } from "./map-view";
+import { MAP_1, MAP_2, coverBounds, groundHeight, type MapDef } from "@catchme/shared";
+import { buildMapMeshes, CAMERA_FAR, disposeMapMeshes, type MapVisualProvider } from "./map-view";
 
 const tiny: MapDef = {
   id: "tiny",
@@ -60,6 +60,34 @@ describe("map visuals", () => {
       expect(bz).toBeLessThanOrEqual(box.max.z + 0.5);
       expect(box.max.y).toBeGreaterThan(c.height - 1);
     });
+  });
+
+  it("draws every cover piece's top at its collision top, on every terrace", () => {
+    const toon = meshes(buildMapMeshes(MAP_2)).filter((m) => m.material instanceof THREE.MeshToonMaterial);
+    const coverMeshes = toon.slice(MAP_2.rings.length, MAP_2.rings.length + MAP_2.cover!.length);
+    MAP_2.cover!.forEach((c, i) => {
+      const at = coverBounds(c);
+      const top = groundHeight(MAP_2, at.x, at.z) + c.height;
+      coverMeshes[i]!.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromBufferAttribute(coverMeshes[i]!.geometry.getAttribute("position") as THREE.BufferAttribute)
+        .applyMatrix4(coverMeshes[i]!.matrixWorld);
+      expect(box.max.y, `${c.kind} ${i}`).toBeCloseTo(top, 1);
+    });
+  });
+
+  it("frees every geometry and material when disposed", () => {
+    const root = buildMapMeshes(MAP_1);
+    const disposed = new Set<unknown>();
+    const all = meshes(root);
+    for (const m of all) {
+      m.geometry.addEventListener("dispose", () => disposed.add(m.geometry));
+      (m.material as THREE.Material).addEventListener("dispose", () => disposed.add(m.material));
+    }
+    disposeMapMeshes(root);
+    for (const m of all) {
+      expect(disposed.has(m.geometry)).toBe(true);
+      if ((m.material as THREE.Material).side !== THREE.BackSide) expect(disposed.has(m.material)).toBe(true);
+    }
   });
 
   it("does not depend on Map 1 constants", () => {

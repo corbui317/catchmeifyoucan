@@ -1,6 +1,7 @@
 /** Who sees which HUD element. Kept pure so the rules are testable. */
 
-const inRound = (phase: string) => phase === "headstart" || phase === "running";
+/** A round is on: the head start or the chase itself. */
+export const inRound = (phase: string) => phase === "headstart" || phase === "running";
 
 /** The compass bar (with free-runner icons) is for the chaser only, while a round is on. */
 export function showCompass(role: string, phase: string): boolean {
