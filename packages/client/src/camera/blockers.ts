@@ -1,4 +1,4 @@
-import { groundHeightUnderBody, type MapDef, type WallDef } from "@catchme/shared";
+import { coverBounds, distanceToCover, groundHeightUnderBody, type CoverDef, type MapDef, type WallDef } from "@catchme/shared";
 import { boxBlocker, type Blocker, type Vec3 } from "./collision";
 
 /** A wall as its true oriented box: the ray is moved into the wall's frame, so rotation costs nothing. */
@@ -68,9 +68,57 @@ export function groundBlocker(map: MapDef): Blocker {
   };
 }
 
+const COVER_STEP = 0.2;
+
+/**
+ * A round-shaped cover piece (pillar, curved wall, rounded block) standing from `baseY` up `height`.
+ * The ray is marched until the camera sphere touches the piece's plan-view surface while overlapping
+ * its height, then refined by bisection. Pieces the ray can't come near are skipped outright.
+ */
+export function coverBlocker(piece: CoverDef, baseY: number): Blocker {
+  const bounds = coverBounds(piece);
+  const top = baseY + piece.height;
+  return {
+    hit(origin, dir, maxDist, radius) {
+      // Closest approach of the ray segment to the bounding circle, in plan view.
+      const ox = bounds.x - origin.x;
+      const oz = bounds.z - origin.z;
+      const flat = Math.hypot(dir.x, dir.z);
+      const along = flat < 1e-9 ? 0 : Math.max(0, Math.min(maxDist, (ox * dir.x + oz * dir.z) / (flat * flat)));
+      if (Math.hypot(ox - dir.x * along, oz - dir.z * along) > bounds.radius + radius) return null;
+
+      const inside = (t: number) => {
+        const y = origin.y + dir.y * t;
+        return y - radius < top && y + radius > baseY - 1 && distanceToCover(piece, origin.x + dir.x * t, origin.z + dir.z * t) < radius;
+      };
+      if (inside(0)) return 0;
+      let prev = 0;
+      for (let t = COVER_STEP; ; t += COVER_STEP) {
+        const cur = Math.min(t, maxDist);
+        if (inside(cur)) {
+          let lo = prev;
+          let hi = cur;
+          for (let i = 0; i < 8; i++) {
+            const mid = (lo + hi) / 2;
+            if (inside(mid)) hi = mid;
+            else lo = mid;
+          }
+          return lo;
+        }
+        if (cur >= maxDist) return null;
+        prev = cur;
+      }
+    },
+  };
+}
+
 /** Every camera blocker of a map, built purely from its data. */
 export function mapBlockers(map: MapDef): Blocker[] {
   const blockers: Blocker[] = [groundBlocker(map), borderBlocker(map.border?.innerRadius ?? map.outerRadius)];
   for (const w of map.walls) blockers.push(wallBlocker(w, groundHeightUnderBody(map, w.x, w.z, 0)));
+  for (const c of map.cover ?? []) {
+    const at = coverBounds(c);
+    blockers.push(coverBlocker(c, groundHeightUnderBody(map, at.x, at.z, 0)));
+  }
   return blockers;
 }

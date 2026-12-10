@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { MAP_1, type MapDef } from "@catchme/shared";
+import { MAP_1, MAP_2, type MapDef } from "@catchme/shared";
 import { buildMapMeshes, CAMERA_FAR, type MapVisualProvider } from "./map-view";
 
 const tiny: MapDef = {
@@ -35,6 +35,31 @@ describe("map visuals", () => {
         expect(m.children.some((c) => c instanceof THREE.Mesh && (c.material as THREE.Material).side === THREE.BackSide)).toBe(true);
       }
     }
+  });
+
+  it("renders every Map 2 piece of cover, terrace and the border in the cartoon style", () => {
+    const toon = meshes(buildMapMeshes(MAP_2)).filter((m) => m.material instanceof THREE.MeshToonMaterial);
+    expect(toon.length).toBe(MAP_2.rings.length + MAP_2.cover!.length + 1);
+    for (const m of toon) {
+      expect(m.children.some((c) => c instanceof THREE.Mesh && (c.material as THREE.Material).side === THREE.BackSide)).toBe(true);
+      const pos = (m.geometry as THREE.BufferGeometry).getAttribute("position");
+      expect(pos.count).toBeGreaterThan(0);
+      for (let i = 0; i < pos.count; i++) expect(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))).toBe(true);
+    }
+  });
+
+  it("puts each cover piece's mesh where its collider is", () => {
+    const toon = meshes(buildMapMeshes(MAP_2)).filter((m) => m.material instanceof THREE.MeshToonMaterial);
+    const coverMeshes = toon.slice(MAP_2.rings.length, MAP_2.rings.length + MAP_2.cover!.length);
+    MAP_2.cover!.forEach((c, i) => {
+      const box = new THREE.Box3().setFromObject(coverMeshes[i]!);
+      const [bx, bz] = c.kind === "arc" ? [c.cx + Math.cos((c.startAngle + c.endAngle) / 2) * c.radius, c.cz + Math.sin((c.startAngle + c.endAngle) / 2) * c.radius] : [c.x, c.z];
+      expect(bx).toBeGreaterThanOrEqual(box.min.x - 0.5);
+      expect(bx).toBeLessThanOrEqual(box.max.x + 0.5);
+      expect(bz).toBeGreaterThanOrEqual(box.min.z - 0.5);
+      expect(bz).toBeLessThanOrEqual(box.max.z + 0.5);
+      expect(box.max.y).toBeGreaterThan(c.height - 1);
+    });
   });
 
   it("does not depend on Map 1 constants", () => {

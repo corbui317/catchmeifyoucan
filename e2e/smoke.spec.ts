@@ -39,3 +39,31 @@ test("creates a room, joins it from a second page, and starts a round", async ({
 
   expect(errors).toEqual([]);
 });
+
+test("the host picks Map 2 in the lobby and the round starts on it", async ({ browser }) => {
+  const errors: string[] = [];
+  const host = await (await browser.newContext()).newPage();
+  watchErrors(host, errors);
+  await host.goto("/");
+  await host.fill("#nick", "Host");
+  await host.click("#go");
+  await expect(host.locator("#count")).toHaveText("1");
+
+  await expect(host.locator("#map option")).toHaveText([/Map 1/, /Map 2/]);
+  await host.selectOption("#map", "map2");
+  await expect(host.locator("#map")).toHaveValue("map2");
+
+  const guest = await (await browser.newContext()).newPage();
+  watchErrors(guest, errors);
+  await guest.goto(host.url());
+  await guest.fill("#nick", "Guest");
+  await guest.click("#go");
+  await expect(guest.locator("#mapname")).toContainText("Map 2");
+
+  await host.click("#start");
+  for (const page of [host, guest]) {
+    await expect(page.locator("#lobby")).toBeHidden();
+    await expect(page.locator("#banner")).toHaveText(/CHASER|Run!/);
+  }
+  expect(errors).toEqual([]);
+});
