@@ -6,11 +6,16 @@
  * measured from +x toward +z, i.e. direction (cos a, sin a).
  */
 
-/** A flat annulus at constant height. Rings are listed from the center outward. */
+/**
+ * An annulus of ground. Flat at `y`, or a walkable slope when `endY` is set: the height rises (or
+ * falls) linearly from `y` at the inner radius to `endY` at the outer radius. Rings are listed from
+ * the center outward.
+ */
 export interface RingDef {
   innerRadius: number;
   outerRadius: number;
   y: number;
+  endY?: number;
 }
 
 /**
@@ -37,6 +42,45 @@ export interface WallDef {
   height: number;
 }
 
+/** A round pillar: a solid vertical cylinder. */
+export interface PillarDef {
+  kind: "pillar";
+  x: number;
+  z: number;
+  radius: number;
+  height: number;
+}
+
+/**
+ * A curved wall: an arc of the circle (`cx`, `cz`, `radius`) from `startAngle` to `endAngle`
+ * (counter-clockwise, span under a full turn), `halfThickness` to each side, with round ends.
+ */
+export interface ArcWallDef {
+  kind: "arc";
+  cx: number;
+  cz: number;
+  radius: number;
+  startAngle: number;
+  endAngle: number;
+  halfThickness: number;
+  height: number;
+}
+
+/** A block with rounded corners: an oriented rectangle whose long axis points along `angle`. */
+export interface RoundedBlockDef {
+  kind: "block";
+  x: number;
+  z: number;
+  angle: number;
+  halfX: number;
+  halfZ: number;
+  cornerRadius: number;
+  height: number;
+}
+
+/** Round-shaped cover. Each is a "core" (point, arc curve or inner rectangle) inflated by a margin. */
+export type CoverDef = PillarDef | ArcWallDef | RoundedBlockDef;
+
 /**
  * A solid ring wall around the arena: the area from `innerRadius` outward is solid. Players are
  * pushed back inside (so they slide along it) and it is drawn as a low rounded wall.
@@ -61,6 +105,8 @@ export interface MapDef {
   rings: RingDef[];
   ramps: RampDef[];
   walls: WallDef[];
+  /** Round cover (pillars, curved walls, rounded blocks) on flat ground. */
+  cover?: CoverDef[];
   /** Radius of the arena boundary; the last ring ends here. */
   outerRadius: number;
   /** Ring wall at the boundary. Without one the boundary is still solid, just not drawn. */
@@ -84,11 +130,13 @@ export function groundHeight(map: MapDef, x: number, z: number): number {
     }
   }
   const radius = Math.hypot(x, z);
-  let y = map.rings[0]!.y;
+  let found = map.rings[0]!;
   for (const ring of map.rings) {
-    if (radius >= ring.innerRadius) y = ring.y;
+    if (radius >= ring.innerRadius) found = ring;
   }
-  return y;
+  if (found.endY === undefined) return found.y;
+  const t = Math.min(1, Math.max(0, (radius - found.innerRadius) / (found.outerRadius - found.innerRadius)));
+  return found.y + t * (found.endY - found.y);
 }
 
 /**
@@ -122,6 +170,84 @@ export function pushOutOfWall(wall: WallDef, x: number, z: number, radius: numbe
     nv = v;
   }
   return { x: wall.x + nu * c - nv * s, z: wall.z + nu * s + nv * c };
+}
+
+/** Nearest point of a cover piece's core to (x, z), and the margin the core is inflated by. */
+function coverCore(c: CoverDef, x: number, z: number): { x: number; z: number; margin: number } {
+  switch (c.kind) {
+    case "pillar":
+      return { x: c.x, z: c.z, margin: c.radius };
+    case "arc": {
+      const span = c.endAngle - c.startAngle;
+      const a = Math.atan2(z - c.cz, x - c.cx);
+      const rel = (((a - c.startAngle) % TAU) + TAU) % TAU;
+      let at = a;
+      if (rel > span) {
+        // Past an end of the arc: the nearer end point.
+        at = rel - span <= TAU - rel ? c.endAngle : c.startAngle;
+      }
+      return { x: c.cx + Math.cos(at) * c.radius, z: c.cz + Math.sin(at) * c.radius, margin: c.halfThickness };
+    }
+    case "block": {
+      const cs = Math.cos(c.angle);
+      const sn = Math.sin(c.angle);
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const hu = c.halfX - c.cornerRadius;
+      const hv = c.halfZ - c.cornerRadius;
+      const u = Math.max(-hu, Math.min(hu, dx * cs + dz * sn));
+      const v = Math.max(-hv, Math.min(hv, -dx * sn + dz * cs));
+      return { x: c.x + u * cs - v * sn, z: c.z + u * sn + v * cs, margin: c.cornerRadius };
+    }
+  }
+}
+
+/** Distance from (x, z) to the surface of a cover piece in plan view; negative inside it. */
+export function distanceToCover(c: CoverDef, x: number, z: number): number {
+  const core = coverCore(c, x, z);
+  return Math.hypot(x - core.x, z - core.z) - core.margin;
+}
+
+/** A circle that contains the cover piece in plan view (for cheap rejection). */
+export function coverBounds(c: CoverDef): { x: number; z: number; radius: number } {
+  switch (c.kind) {
+    case "pillar":
+      return { x: c.x, z: c.z, radius: c.radius };
+    case "arc": {
+      const mid = (c.startAngle + c.endAngle) / 2;
+      const half = 2 * c.radius * Math.sin((c.endAngle - c.startAngle) / 4);
+      return { x: c.cx + Math.cos(mid) * c.radius, z: c.cz + Math.sin(mid) * c.radius, radius: half + c.halfThickness };
+    }
+    case "block":
+      return { x: c.x, z: c.z, radius: Math.hypot(c.halfX, c.halfZ) };
+  }
+}
+
+/**
+ * Push a circle (center x/z, radius) out of one cover piece, so it slides along the surface.
+ * Returns the corrected center, or the input if there is no overlap.
+ */
+export function pushOutOfCover(c: CoverDef, x: number, z: number, radius: number): SpawnPoint {
+  const core = coverCore(c, x, z);
+  const need = core.margin + radius;
+  const dx = x - core.x;
+  const dz = z - core.z;
+  const d = Math.hypot(dx, dz);
+  if (d >= need) return { x, z };
+  if (d > 1e-9) return { x: core.x + (dx / d) * need, z: core.z + (dz / d) * need };
+  // Center is exactly on the core.
+  if (c.kind === "block") {
+    const cs = Math.cos(c.angle);
+    const sn = Math.sin(c.angle);
+    const u = (x - c.x) * cs + (z - c.z) * sn;
+    const v = -(x - c.x) * sn + (z - c.z) * cs;
+    const hu = c.halfX + radius;
+    const hv = c.halfZ + radius;
+    const nu = hu - Math.abs(u) <= hv - Math.abs(v) ? (u < 0 ? -hu : hu) : u;
+    const nv = nu === u ? (v < 0 ? -hv : hv) : v;
+    return { x: c.x + nu * cs - nv * sn, z: c.z + nu * sn + nv * cs };
+  }
+  return { x: core.x + need, z: core.z };
 }
 
 /** Push a circle back inside the map's border wall (or the bare boundary if it has no wall). */
@@ -254,8 +380,81 @@ function buildBowlMap(): MapDef {
 
 export const MAP_1: MapDef = buildBowlMap();
 
+/** Small deterministic random generator (mulberry32), so generated cover is identical everywhere. */
+function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Map 2: a big terraced bowl, radius 120. Walkable slopes join three flat terraces (no ramps), a
+ * 6-tall rounded wall closes the rim, and about 70 pieces of cover are generated from a fixed seed
+ * on concentric lines across the flat terraces, sparser toward the rim.
+ */
+function buildTerracedBowlMap(): MapDef {
+  const rings: RingDef[] = [
+    { innerRadius: 0, outerRadius: 35, y: 0 },
+    { innerRadius: 35, outerRadius: 45, y: 0, endY: 4 },
+    { innerRadius: 45, outerRadius: 75, y: 4 },
+    { innerRadius: 75, outerRadius: 85, y: 4, endY: 8 },
+    { innerRadius: 85, outerRadius: 120, y: 8 },
+  ];
+
+  // Cover lines: radius, piece count. Neighbouring lines are staggered by half a gap.
+  const lines = [
+    { radius: 20, count: 6 },
+    { radius: 52, count: 12 },
+    { radius: 68, count: 14 },
+    { radius: 95, count: 18 },
+    { radius: 109, count: 22 },
+  ];
+  const kinds = ["pillar", "arc", "block"] as const;
+  const random = seededRandom(20261209);
+  const cover: CoverDef[] = [];
+  let n = 0;
+  lines.forEach((line, li) => {
+    for (let k = 0; k < line.count; k++) {
+      const polar = (TAU * (k + (li % 2 ? 0.5 : 0))) / line.count + (random() - 0.5) * 0.08;
+      const r = line.radius + (random() - 0.5) * 3;
+      const x = Math.cos(polar) * r;
+      const z = Math.sin(polar) * r;
+      const kind = kinds[n++ % kinds.length]!;
+      if (kind === "pillar") {
+        cover.push({ kind, x, z, radius: 1.3 + random() * 0.6, height: 4 });
+      } else if (kind === "arc") {
+        const span = (7 + random() * 3) / r; // 7-10 units of wall
+        cover.push({ kind, cx: 0, cz: 0, radius: r, startAngle: polar - span / 2, endAngle: polar + span / 2, halfThickness: 0.6, height: 3.5 });
+      } else {
+        cover.push({ kind, x, z, angle: random() * Math.PI, halfX: 2 + random(), halfZ: 1.5 + random() * 0.5, cornerRadius: 0.8, height: 3.5 });
+      }
+    }
+  });
+
+  return {
+    id: "map2",
+    name: "Map 2: the terraced bowl",
+    defaultRoundSeconds: 300,
+    rings,
+    ramps: [],
+    walls: [],
+    cover,
+    outerRadius: 120,
+    border: { innerRadius: 120, thickness: 1.5, height: 6 },
+    runnerSpawnRadius: 117.5,
+    chaserSpawn: { x: 0, z: 0 },
+  };
+}
+
+export const MAP_2: MapDef = buildTerracedBowlMap();
+
 /** Every playable map by id. A new map becomes pickable by adding it here. */
-export const MAPS: Readonly<Record<string, MapDef>> = { [MAP_1.id]: MAP_1 };
+export const MAPS: Readonly<Record<string, MapDef>> = { [MAP_1.id]: MAP_1, [MAP_2.id]: MAP_2 };
 export const DEFAULT_MAP_ID = MAP_1.id;
 
 /** The map for an id; unknown ids fall back to the default map. */

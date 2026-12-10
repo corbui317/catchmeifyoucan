@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIVE_GROUND, DIVE_LUNGE, DIVE_NONE, NO_INPUT, SnapshotBuffer, TICK_DT, TICK_RATE, TUNING, Predictor,
   createPlayerState, sanitizeInput, stepPlayer, type PlayerInput, type PlayerState,
-  MAP_1, MAX_STEP_UP, PLAYER_RADIUS, groundHeight, runnerSpawns, spawnState, type MapDef,
+  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
 } from "./index";
 
 const inp = (o: Partial<PlayerInput> = {}): PlayerInput => ({ ...NO_INPUT, ...o });
@@ -417,5 +417,119 @@ describe("Map 1 border wall", () => {
     const start = onGround(27.4, 0);
     const end = runMap(TICK_RATE, { moveX: 0.3, moveZ: 1 }, start);
     expect(Math.hypot(end.x - start.x, end.z - start.z)).toBeGreaterThan(3);
+  });
+});
+
+describe("Map 2 slopes", () => {
+  const walk = (from: { x: number; z: number }, input: Partial<PlayerInput>, seconds: number) =>
+    run(spawnState(from, MAP_2), secs(seconds), input, MAP_2);
+  it("can be walked up at normal speed", () => {
+    // From r=30 outward along +x: 5 units of flat then the 10 unit slope, 15 units in 2.5 s.
+    const s = walk({ x: 30, z: 0 }, { moveX: 1 }, 2.5);
+    expect(s.x).toBeCloseTo(30 + 2.5 * TUNING.moveSpeed, 1);
+    expect(s.y).toBeCloseTo(groundHeight(MAP_2, s.x, s.z), 5);
+    expect(s.y).toBeCloseTo(4);
+  });
+  it("can be walked down at normal speed and stays on the ground", () => {
+    let s = spawnState({ x: 50, z: 0 }, MAP_2);
+    for (let n = 0; n < secs(2.5); n++) {
+      s = stepPlayer(s, inp({ moveX: -1 }), TICK_DT, MAP_2);
+      expect(s.y).toBeCloseTo(groundHeight(MAP_2, s.x, s.z), 5);
+    }
+    expect(s.x).toBeCloseTo(50 - 2.5 * TUNING.moveSpeed, 1);
+    expect(s.y).toBe(0);
+  });
+  it("can be walked up and down the outer slope too, along a line clear of cover", () => {
+    // Along +x at z=0 the cover is out of the way between r=70 and r=90.
+    const up = walk({ x: 72, z: 0 }, { moveX: 1 }, 3);
+    expect(up.y).toBeCloseTo(groundHeight(MAP_2, up.x, up.z), 5);
+    expect(up.x).toBeCloseTo(72 + 3 * TUNING.moveSpeed, 1);
+    expect(up.y).toBe(8);
+    const down = walk({ x: 90, z: 0 }, { moveX: -1 }, 3);
+    expect(down.x).toBeCloseTo(90 - 3 * TUNING.moveSpeed, 1);
+    expect(down.y).toBe(4);
+  });
+  it("can be sprinted up and down on both slopes in every direction", () => {
+    for (let k = 0; k < 8; k++) {
+      const a = (Math.PI * 2 * k) / 8;
+      const dir = { moveX: Math.cos(a), moveZ: Math.sin(a), sprint: true };
+      const up = walk({ x: Math.cos(a) * 30, z: Math.sin(a) * 30 }, dir, 3.5);
+      expect(Math.hypot(up.x, up.z)).toBeGreaterThan(46);
+      const back = walk({ x: up.x, z: up.z }, { ...dir, moveX: -dir.moveX, moveZ: -dir.moveZ }, 4);
+      expect(Math.hypot(back.x, back.z)).toBeLessThanOrEqual(30 + 1e-6);
+    }
+  });
+});
+
+describe("Map 2 cover and border collision", () => {
+  const cover = MAP_2.cover!;
+  const pick = (kind: string) => cover.find((c) => c.kind === kind)!;
+  const around = (c: (typeof cover)[number]) => {
+    const p = c.kind === "arc" ? { x: c.cx + Math.cos((c.startAngle + c.endAngle) / 2) * c.radius, z: c.cz + Math.sin((c.startAngle + c.endAngle) / 2) * c.radius } : { x: c.x, z: c.z };
+    return p;
+  };
+
+  it("never lets a body overlap any piece, whatever way it runs at it", () => {
+    for (const kind of ["pillar", "arc", "block"]) {
+      const c = pick(kind);
+      const mid = around(c);
+      for (let k = 0; k < 16; k++) {
+        const a = (Math.PI * 2 * k) / 16;
+        // Start 8 units out from the piece's middle and run straight through it.
+        let s = spawnState({ x: mid.x + Math.cos(a) * 8, z: mid.z + Math.sin(a) * 8 }, MAP_2);
+        for (let n = 0; n < secs(3); n++) {
+          s = stepPlayer(s, inp({ moveX: -Math.cos(a), moveZ: -Math.sin(a), sprint: true }), TICK_DT, MAP_2);
+          expect(distanceToCover(c, s.x, s.z), `${kind} from ${k}`).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
+        }
+      }
+    }
+  });
+
+  it("lets a body slide along a pillar instead of sticking", () => {
+    const c = pick("pillar") as Extract<(typeof cover)[number], { kind: "pillar" }>;
+    // Aim slightly off-center so the push-out has a sideways component.
+    const start = { x: c.x - 6, z: c.z + 0.6 };
+    let s = spawnState(start, MAP_2);
+    for (let n = 0; n < secs(1.5); n++) s = stepPlayer(s, inp({ moveX: 1 }), TICK_DT, MAP_2);
+    expect(s.x).toBeGreaterThan(c.x + 0.5); // got past it
+    expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
+  });
+
+  it("slides along a curved wall and a rounded block", () => {
+    for (const kind of ["arc", "block"]) {
+      const c = pick(kind);
+      const mid = around(c);
+      let s = spawnState({ x: mid.x - 8, z: mid.z + 0.3 }, MAP_2);
+      let moved = 0;
+      for (let n = 0; n < secs(1); n++) {
+        const before = s;
+        s = stepPlayer(s, inp({ moveX: 1, moveZ: 0.3 }), TICK_DT, MAP_2);
+        moved += Math.hypot(s.x - before.x, s.z - before.z);
+      }
+      expect(moved).toBeGreaterThan(0);
+      expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
+    }
+  });
+
+  it("keeps players inside the border wall and lets them slide along it", () => {
+    for (let k = 0; k < 8; k++) {
+      const a = (Math.PI * 2 * k) / 8;
+      let s = spawnState({ x: Math.cos(a) * 112, z: Math.sin(a) * 112 }, MAP_2);
+      let tangent = 0;
+      for (let n = 0; n < secs(4); n++) {
+        s = stepPlayer(s, inp({ moveX: Math.cos(a + 0.3), moveZ: Math.sin(a + 0.3), sprint: true }), TICK_DT, MAP_2);
+        expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(MAP_2.border!.innerRadius - PLAYER_RADIUS + 1e-6);
+        tangent = Math.atan2(s.z, s.x);
+      }
+      expect(Math.abs(Math.atan2(Math.sin(tangent - a), Math.cos(tangent - a)))).toBeGreaterThan(0.01);
+    }
+  });
+
+  it("still pushes a body out when its center starts inside a piece", () => {
+    for (const c of cover) {
+      const mid = around(c);
+      const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2);
+      expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfCover, pushOutOfWall, type MapDef, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -102,6 +102,7 @@ function resolve(map: MapDef, x: number, z: number): SpawnPoint {
   let p = { x, z };
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
+    if (map.cover) for (const piece of map.cover) p = pushOutOfCover(piece, p.x, p.z, PLAYER_RADIUS);
   }
   return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
@@ -186,7 +187,10 @@ export function stepPlayer(
 
   // --- vertical ---
   const ground = groundHeight(map, s.x, s.z);
-  if (i.jump && grounded && s.dive === DIVE_NONE) s.vy = T.jumpVelocity;
+  const jumping = i.jump && grounded && s.dive === DIVE_NONE;
+  if (jumping) s.vy = T.jumpVelocity;
+  // Walking down a slope keeps the feet on it; only steeper drops (cliffs) are a fall.
+  if (grounded && !jumping && s.y - ground <= MAX_STEP_UP) s.y = ground;
   if (s.vy > 0 || s.y > ground + EPS) {
     s.vy -= T.gravity * dt;
     s.y += s.vy * dt;

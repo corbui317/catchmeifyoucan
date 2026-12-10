@@ -76,6 +76,12 @@ All players have:
 - Spawns (default, not yet confirmed): runners spread evenly around the outer ring, chaser in the center.
 - Further maps, in different sizes, come later.
 
+## Map 2
+
+A big terraced bowl for 6+ players, radius 120 (about 20 s to run across), 5 minute default round. Height depends only on distance from the center: flat 0 out to r 35, a walkable slope up to 4 at r 45, flat 4 to r 75, a slope up to 8 at r 85, flat 8 to the rim. There are no ramps, bridges, tunnels or overhangs, and slopes are walked at normal speed both ways. A rounded wall 6 tall closes the rim at r 120.
+
+About 70 pieces of cover stand on the flat terraces, generated from a fixed seed so every machine builds the same map: round pillars, curved wall arcs and rounded-corner blocks. They are spaced so every walkable point is within about 3 s of run time to cover (a little more on the outer terrace). Runners spawn on the outer terrace and the chaser in the center, both clear of cover. Players, the camera and the cartoon meshes all use the same shape data.
+
 ## Characters and art
 
 - Low-poly, colorful style for v1. A cartoony style comes in a later version, with more character styles.

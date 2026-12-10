@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { BIG_MAP_ID, DEFAULT_MAP_ID, MAPS, MAP_1, getMap, isMapId, suggestMapId } from "./index";
+import {
+  BIG_MAP_ID, DEFAULT_MAP_ID, MAPS, MAP_1, MAP_2, PLAYER_RADIUS, TUNING, distanceToCover, getMap, groundHeight, isMapId,
+  runnerSpawns, suggestMapId,
+} from "./index";
 
 describe("map registry", () => {
   it("looks maps up by id and falls back to the default for unknown ids", () => {
@@ -22,5 +25,85 @@ describe("suggestMapId", () => {
   });
   it("suggests the default while the big map does not exist yet", () => {
     expect(suggestMapId(8, ["map1"])).toBe("map1");
+  });
+});
+
+describe("Map 2 registration", () => {
+  it("is registered as the big map with a 5 minute default round", () => {
+    expect(getMap(BIG_MAP_ID)).toBe(MAP_2);
+    expect(MAP_2.defaultRoundSeconds).toBe(300);
+    expect(suggestMapId(6, Object.keys(MAPS))).toBe(BIG_MAP_ID);
+    expect(suggestMapId(5, Object.keys(MAPS))).toBe("map1");
+  });
+  it("has a 6 tall rounded ring wall at radius 120", () => {
+    expect(MAP_2.outerRadius).toBe(120);
+    expect(MAP_2.border).toMatchObject({ innerRadius: 120, height: 6 });
+  });
+});
+
+describe("Map 2 terrain", () => {
+  const h = (r: number) => groundHeight(MAP_2, r, 0);
+  it("is flat 0, slopes to 4, flat 4, slopes to 8, flat 8", () => {
+    for (const r of [0, 20, 35]) expect(h(r)).toBe(0);
+    expect(h(40)).toBeCloseTo(2);
+    for (const r of [45, 60, 75]) expect(h(r)).toBe(4);
+    expect(h(80)).toBeCloseTo(6);
+    for (const r of [85, 100, 119]) expect(h(r)).toBe(8);
+  });
+  it("is radially symmetric and has no ramps", () => {
+    expect(MAP_2.ramps).toEqual([]);
+    expect(groundHeight(MAP_2, 0, 40)).toBeCloseTo(h(40));
+    expect(groundHeight(MAP_2, -28.28, -28.28)).toBeCloseTo(h(40), 1);
+  });
+});
+
+describe("Map 2 cover", () => {
+  const cover = MAP_2.cover!;
+  const nearest = (x: number, z: number) => Math.min(...cover.map((c) => Math.max(0, distanceToCover(c, x, z))));
+
+  it("has about 70 pieces mixing pillars, arcs and rounded blocks", () => {
+    expect(cover.length).toBeGreaterThanOrEqual(65);
+    expect(cover.length).toBeLessThanOrEqual(75);
+    for (const kind of ["pillar", "arc", "block"]) expect(cover.some((c) => c.kind === kind)).toBe(true);
+  });
+
+  it("keeps every walkable point within about 3 seconds of run time to cover, a bit more on the rim", () => {
+    const limitInner = 3 * TUNING.moveSpeed + 0.5;
+    const limitRim = 3.5 * TUNING.moveSpeed;
+    for (let x = -119; x <= 119; x += 2) {
+      for (let z = -119; z <= 119; z += 2) {
+        const r = Math.hypot(x, z);
+        if (r > 119) continue;
+        expect(nearest(x, z), `(${x}, ${z})`).toBeLessThanOrEqual(r <= 100 ? limitInner : limitRim);
+      }
+    }
+  });
+
+  it("is sparser on the outer terrace than in the middle", () => {
+    const dense = (lo: number, hi: number) => cover.filter((c) => {
+      const r = Math.hypot(...(c.kind === "arc" ? [c.radius, 0] : [c.x, c.z]) as [number, number]);
+      return r >= lo && r < hi;
+    }).length / (Math.PI * (hi * hi - lo * lo));
+    expect(dense(85, 120)).toBeLessThan(dense(45, 75));
+  });
+
+  it("stands only on flat ground", () => {
+    for (const c of cover) {
+      const pts = c.kind === "arc"
+        ? [c.startAngle, (c.startAngle + c.endAngle) / 2, c.endAngle].map((a) => ({ x: c.cx + Math.cos(a) * c.radius, z: c.cz + Math.sin(a) * c.radius }))
+        : [{ x: c.x, z: c.z }];
+      for (const p of pts) {
+        const r = Math.hypot(p.x, p.z);
+        expect(r < 33 || (r > 47 && r < 73) || r > 87).toBe(true);
+      }
+    }
+  });
+
+  it("keeps spawns clear of cover and the border: runners on the outer ring, chaser in the center", () => {
+    for (const p of [...runnerSpawns(MAP_2, 8), MAP_2.chaserSpawn]) {
+      expect(nearest(p.x, p.z)).toBeGreaterThan(PLAYER_RADIUS + 2);
+    }
+    for (const p of runnerSpawns(MAP_2, 8)) expect(Math.hypot(p.x, p.z)).toBeGreaterThan(85);
+    expect(MAP_2.chaserSpawn).toEqual({ x: 0, z: 0 });
   });
 });
