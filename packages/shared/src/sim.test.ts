@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIVE_GROUND, DIVE_LUNGE, DIVE_NONE, NO_INPUT, SnapshotBuffer, TICK_DT, TICK_RATE, TUNING, Predictor,
   createPlayerState, sanitizeInput, stepPlayer, type PlayerInput, type PlayerState,
-  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
+  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, PLAYER_SCALE, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
 } from "./index";
 
 const inp = (o: Partial<PlayerInput> = {}): PlayerInput => ({ ...NO_INPUT, ...o });
@@ -395,9 +395,11 @@ describe("body-aware ledges", () => {
     }
   });
 
-  it("keeps player radius and catch distance unchanged", () => {
-    expect(PLAYER_RADIUS).toBe(0.5);
-    expect(TUNING.catchMargin).toBe(0.3);
+  it("scales player radius, catch margin and catch height by one size scale", () => {
+    expect(PLAYER_SCALE).toBe(1.5);
+    expect(PLAYER_RADIUS).toBe(0.5 * PLAYER_SCALE);
+    expect(TUNING.catchMargin).toBeCloseTo(0.3 * PLAYER_SCALE);
+    expect(TUNING.catchHeight).toBeCloseTo(1.5 * PLAYER_SCALE);
   });
 });
 
