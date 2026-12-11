@@ -32,6 +32,7 @@ const threatEl = document.getElementById("threat")!;
 let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
 const powerBar = document.getElementById("powerup")!;
+const POWER_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e };
 const powerIcon = document.getElementById("powericon")!;
 
 // Browsers only allow audio after a user gesture.
@@ -87,7 +88,7 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   character: CharacterVisual;
-  net: { role: string; caught: boolean; dive: number; slide: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; powerUp: string; powerUpLeft: number };
+  net: { role: string; caught: boolean; dive: number; slide: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; glide: number; invulnerable: number; powerUp: string; powerUpLeft: number };
   halo: PowerHalo;
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
@@ -153,7 +154,7 @@ async function main() {
     refreshLobby();
   });
 
-  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number }, id: string) => {
+  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; glide: number; invulnerable: number; powerUp: string; powerUpLeft: number }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
     const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
@@ -260,7 +261,8 @@ async function main() {
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
-      r.halo.update(visible && r.net.doubleJump > 0 && !r.net.caught, now / 1000);
+      const kind = r.net.invulnerable > 0 ? "invulnerable" : r.net.glide > 0 ? "glide" : "doubleJump";
+      r.halo.update(visible && r.net.powerUp !== "" && !r.net.caught, now / 1000, POWER_COLORS[kind]);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }

@@ -13,7 +13,7 @@ export interface PadInfo {
   kind: string;
 }
 
-const KIND_COLORS: Record<string, number> = { doubleJump: 0xffd23f };
+const KIND_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e };
 const EMPTY_COLOR = 0x8d99ae;
 
 const toon = (color: number) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient() });

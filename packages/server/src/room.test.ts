@@ -373,7 +373,7 @@ describe("power-ups and items switch", () => {
     clients[0]!.send("start");
     await until(() => room.state.phase === "headstart");
     expect(room.state.pads.length).toBe(padSites(MAP_1).length);
-    expect([...room.state.pads].every((p) => p.full && p.kind === "doubleJump")).toBe(true);
+    expect([...room.state.pads].every((p) => p.full && p.kind !== "")).toBe(true);
   });
 
   it("only the host can switch it, and off means a round with no pads", async () => {
@@ -405,8 +405,9 @@ describe("power-ups and items switch", () => {
     const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
     const pad = padSites(MAP_1)[0]!;
     Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
-    await until(() => room.state.players.get(runnerId)!.powerUp === "doubleJump");
-    expect(room.state.players.get(runnerId)!.doubleJump).toBe(1);
+    await until(() => room.state.players.get(runnerId)!.powerUp !== "");
+    const taken = room.state.players.get(runnerId)!;
+    expect(taken[taken.powerUp as "doubleJump" | "glide" | "invulnerable"]).toBe(1);
     expect(room.state.players.get(runnerId)!.powerUpLeft).toBeGreaterThan(0);
     expect(room.state.pads[0]!.full).toBe(false);
     await until(() => room.state.phase === "running");
@@ -414,6 +415,6 @@ describe("power-ups and items switch", () => {
     Object.assign(round.states.get(runnerId)!, { x: c.x + 1, y: c.y, z: c.z });
     await until(() => room.state.players.get(runnerId)!.caught);
     expect(room.state.players.get(runnerId)!.powerUp).toBe("");
-    expect(room.state.players.get(runnerId)!.doubleJump).toBe(0);
+    expect(taken.doubleJump + taken.glide + taken.invulnerable).toBe(0);
   });
 });
