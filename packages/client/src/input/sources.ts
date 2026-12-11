@@ -44,6 +44,7 @@ export class KeyboardMouseSource implements InputSource {
   }
 
   poll(): InputFrame {
+    if (document.pointerLockElement !== this.lockTarget) this.useDown = false; // lock lost mid-hold: don't stay stuck firing
     const frame = keyboardMouseToFrame({ keys: this.keys, mouseDX: this.mouseDX, mouseDY: this.mouseDY, useDown: this.useDown });
     this.mouseDX = 0;
     this.mouseDY = 0;

@@ -1,10 +1,5 @@
 import * as THREE from "three";
-
-interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
+import type { Vec3 } from "@catchme/shared";
 
 /** How long a pistol tracer stays visible (seconds). */
 const LIFE = 0.12;

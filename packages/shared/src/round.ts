@@ -317,14 +317,14 @@ export class Round {
       if (hitId && this.isInvulnerable(hitId)) {
         events.push({ type: "shot", shooterId: id, from: ray.origin, to, wasted: true });
       } else {
-        if (hitId) this.stun(hitId);
+        if (hitId) this.knockDown(hitId);
         events.push({ type: "shot", shooterId: id, from: ray.origin, to, ...(hitId ? { hitId } : {}) });
       }
     }
   }
 
   /** Knock a player down for the pistol stun time. Anything that holds a player up (a ladder) lets go while `stun` is set. */
-  private stun(id: string) {
+  private knockDown(id: string) {
     const st = this.states.get(id);
     if (st) st.stun = TUNING.pistolStunSeconds;
   }

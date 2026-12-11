@@ -251,7 +251,7 @@ export class GameRoom extends Room<GameState> {
     if (round && inRound) {
       // How far behind real time each player's screen is, to judge their shots (and the chaser's catches) as they saw them.
       const lags = new Map([...inputs.keys()].map((id) => [id, chaserViewLagMs(this.rtt.get(id) ?? 0, waited.get(id) ?? 0)]));
-      const events = round.step(inputs, lags.get(round.chaserId) ?? chaserViewLagMs(this.rtt.get(round.chaserId) ?? 0), lags);
+      const events = round.step(inputs, lags.get(round.chaserId) ?? 0, lags);
       this.applyEvents(events);
     }
     this.state.players.forEach((p, id) => {
