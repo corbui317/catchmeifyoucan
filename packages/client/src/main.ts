@@ -3,6 +3,7 @@ import { Client, getStateCallbacks } from "colyseus.js";
 import {
   HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
   PLAYER_RADIUS, type Hat, type PlayerState,
+  hiddenBySmoke, smokeLanding,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
@@ -24,6 +25,7 @@ import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glo
 import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
 import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
+import { SmokeView, ThrowArc } from "./smoke-view";
 import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
@@ -104,6 +106,7 @@ interface Remote {
 }
 const players = new Map<string, Remote>();
 const aimDir = new THREE.Vector3();
+let frameUse = false;
 
 
 // --- networking ---
@@ -230,6 +233,7 @@ async function main() {
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
     // The crosshair sits at the screen center, so the camera's forward direction is the aim.
     camera.getWorldDirection(aimDir);
+    frameUse = frame.use;
     const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive, slide: frame.slide, use: frame.use, aimX: aimDir.x, aimY: aimDir.y, aimZ: aimDir.z };
     // Predict a frozen player standing still, but always send the real input: the server decides
     // when the freeze ends (e.g. the head start), and our view of the phase lags behind it.
@@ -244,6 +248,14 @@ async function main() {
     const me = players.get(myId)?.last;
     audio.pistol(s.from === myId || !me ? 1 : positionalGain(Math.hypot(s.a.x - me.x, s.a.y - me.y, s.a.z - me.z)));
     tracers.add(s.a, s.b, performance.now() / 1000);
+  });
+  const smokeView = new SmokeView(scene);
+  const throwArc = new ThrowArc(scene);
+  const smokes = () => Array.from((room.state as unknown as { smokes?: Iterable<{ x: number; y: number; z: number; left: number }> }).smokes ?? []);
+  // A smoke bomb bursting: heard by everyone, quieter the farther away.
+  room.onMessage("smoke", (s: { from: string; at: { x: number; y: number; z: number } }) => {
+    const me = players.get(myId)?.last;
+    audio.smoke(!me ? 1 : positionalGain(Math.hypot(s.at.x - me.x, s.at.y - me.y, s.at.z - me.z)));
   });
   const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.
@@ -262,12 +274,20 @@ async function main() {
     const me = players.get(myId);
     const watching = isSpectating(phase, myPlayer());
     let followed: Remote | undefined;
+    let viewerId = myId;
     if (watching) {
       const id = spectate.update([...players].map(([pid, r]) => [pid, r.net] as const), spectateButton, myId);
       followed = id ? players.get(id) : undefined;
+      if (id) viewerId = id;
     } else spectate.reset();
+    const clouds = smokes();
+    smokeView.update(clouds, now / 1000);
+    // Whoever's view this is: smoke hides people inside it from anyone outside.
+    const viewer = (followed ?? me)?.last;
     for (const [id, r] of players) {
-      const visible = showCharacter(r.net.role, phase);
+      const inView = showCharacter(r.net.role, phase);
+      const hidden = id !== viewerId && !!viewer && !!r.last && hiddenBySmoke(clouds, viewer, r.last);
+      const visible = inView && !hidden;
       r.character.root.visible = visible;
       // Own player: prediction leads the server, so pose from it; everyone else from synced state.
       let look = { dive: r.net.dive, slide: r.net.slide, climb: r.net.climb, faceX: r.net.faceX, faceZ: r.net.faceZ };
@@ -353,17 +373,22 @@ async function main() {
       const slot = itemSlot(role, phase, caught, mine?.item ?? "");
       itemSlotEl.style.display = slot.visible && !watching ? "block" : "none";
       itemSlotEl.textContent = ITEM_LABELS[slot.item] ?? "";
+      // Holding the throw button with a smoke bomb: show where it will land.
+      const ownNow = own.state;
+      const aiming = !watching && (mine?.item ?? "") === "smoke" && itemSlot(role, phase, caught, "smoke").visible && frameUse;
+      const from = { x: ownNow.x, y: ownNow.y + TUNING.aimOriginHeight * 0.8, z: ownNow.z };
+      throwArc.update(aiming, from, smokeLanding(currentMap, ownNow, ownNow, { aimX: aimDir.x, aimY: aimDir.y, aimZ: aimDir.z }));
       crosshairEl.style.display = showCrosshair(role, phase, caught, mine?.item ?? "") && !watching ? "block" : "none";
     }
     const compassOn = showCompass(role, phase);
     setCompassVisible(compassOn);
     if (compassOn && me?.last) {
       // Chaser only: free runners as icons at their bearing from the camera's facing.
-      const runners: Array<{ role: string; caught: boolean; color: string; x: number; z: number }> = [];
+      const runners: Array<{ role: string; caught: boolean; color: string; x: number; y: number; z: number }> = [];
       for (const r of players.values()) {
-        if (r.last) runners.push({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last.x, z: r.last.z });
+        if (r.last) runners.push({ role: r.net.role, caught: r.net.caught, color: r.net.color, x: r.last.x, y: r.last.y, z: r.last.z });
       }
-      drawCompass(orbit.yaw, compassIcons(role, phase, orbit.yaw, me.last, runners));
+      drawCompass(orbit.yaw, compassIcons(role, phase, orbit.yaw, me.last, runners, clouds));
     }
     {
       // Runner threat glow: direction toward the chaser relative to the camera, never position.

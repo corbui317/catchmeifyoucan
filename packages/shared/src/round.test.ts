@@ -422,3 +422,68 @@ describe("pickup pads", () => {
     expect(r.step(NONE).filter((e) => e.type === "pickup")).toEqual([]);
   });
 });
+
+describe("smoke bomb", () => {
+  const runnerAt = (r: Round, id: string, x: number, z: number) => Object.assign(r.states.get(id)!, { x, z });
+  const holdingRound = () => {
+    const r = new Round({ chaserId: "c", runnerIds: ["r1", "r2"], seconds: 30, headStartSeconds: 0, odds: {} });
+    r.items.set("r1", "smoke");
+    runnerAt(r, "c", 0, 0);
+    runnerAt(r, "r1", 10, 10);
+    runnerAt(r, "r2", -10, -10);
+    return r;
+  };
+  const hold = (r: Round, use: boolean, aim = { aimX: 1, aimY: 0, aimZ: 0 }) =>
+    r.step(new Map([["r1", { ...NO_INPUT, seq: 1, use, ...aim }]]));
+
+  it("throws on release, not on press, and spends the item", () => {
+    const r = holdingRound();
+    expect(hold(r, true).some((e) => e.type === "smoke")).toBe(false);
+    expect(r.smokes).toHaveLength(0);
+    const ev = hold(r, false);
+    expect(ev.find((e) => e.type === "smoke")).toBeDefined();
+    expect(r.smokes).toHaveLength(1);
+    expect(r.items.has("r1")).toBe(false);
+  });
+
+  it("lands at most 5 units out along the aim, and at the feet when aimed down", () => {
+    const r = holdingRound();
+    const start = r.states.get("r1")!;
+    hold(r, true);
+    hold(r, false);
+    expect(r.smokes[0]!.x - start.x).toBeCloseTo(TUNING.smokeThrowRange, 0);
+    const r2 = holdingRound();
+    const s2 = r2.states.get("r1")!;
+    hold(r2, true, { aimX: 0, aimY: -1, aimZ: 0 });
+    hold(r2, false, { aimX: 0, aimY: -1, aimZ: 0 });
+    expect(Math.hypot(r2.smokes[0]!.x - s2.x, r2.smokes[0]!.z - s2.z)).toBeLessThan(0.5);
+  });
+
+  it("lasts about 8 seconds", () => {
+    const r = holdingRound();
+    hold(r, true);
+    hold(r, false);
+    for (let n = 0; n < TICK_RATE * (TUNING.smokeSeconds - 1); n++) run(r, 1);
+    expect(r.smokes).toHaveLength(1);
+    for (let n = 0; n < TICK_RATE * 2; n++) run(r, 1);
+    expect(r.smokes).toHaveLength(0);
+  });
+
+  it("does not throw when caught or knocked down, and keeps the item", () => {
+    const r = holdingRound();
+    r.states.get("r1")!.stun = 1;
+    hold(r, true);
+    hold(r, false);
+    expect(r.smokes).toHaveLength(0);
+    expect(r.items.get("r1")).toBe("smoke");
+  });
+
+  it("clears clouds when the round ends", () => {
+    const r = holdingRound();
+    hold(r, true);
+    hold(r, false);
+    r.removePlayer("c");
+    expect(r.phase).toBe("ended");
+    expect(r.smokes).toHaveLength(0);
+  });
+});
