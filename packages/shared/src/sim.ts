@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfWall, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfMapWalls, surfaceHeight, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -97,19 +97,19 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
   };
 }
 
-/** Keep a position inside the arena boundary and out of walls. */
-function resolve(map: MapDef, x: number, z: number): PlanPoint {
+/** Keep a position inside the arena boundary and out of the pieces that block a body at feet height `y`. */
+function resolve(map: MapDef, x: number, z: number, y: number): PlanPoint {
   let p = { x, z };
   for (let pass = 0; pass < 2; pass++) {
-    for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
-    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS);
+    p = pushOutOfMapWalls(map, p.x, p.z, PLAYER_RADIUS, y);
+    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS, y);
   }
   return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
 
 /**
  * Advance one player by `dt` seconds on `map`. Pure: returns a new state.
- * Walls and the boundary push the player out (so they slide along them); ledges higher than
+ * Walls and cover with a walkable top only block a body whose feet are below the top; a body above lands and stands on it, and walking off an edge is a fall. Walls and the boundary push the player out (so they slide along them); ledges higher than
  * MAX_STEP_UP anywhere under the player's body (not just its center) block the move on the blocked axis only. `y` is the feet height: it follows the
  * ground while grounded and is a ballistic arc while jumping.
  */
@@ -123,7 +123,7 @@ export function stepPlayer(
   const s: PlayerState = { ...state };
   const T = TUNING;
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
-  const grounded = s.vy <= 0 && s.y <= groundHeight(map, s.x, s.z) + EPS;
+  const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z) + EPS;
 
   // --- dive phases ---
   if (s.dive === DIVE_NONE) {
@@ -164,13 +164,13 @@ export function stepPlayer(
     s.faceZ = i.moveZ / len;
   }
   const attempt = (mx: number, mz: number): PlanPoint | null => {
-    const p = resolve(map, s.x + mx, s.z + mz);
+    const p = resolve(map, s.x + mx, s.z + mz, s.y);
     return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };
-  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
+  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z, s.y);
   // A body left beside a cliff or ramp flank (after dropping off its side) is eased back out of it.
   const eased = pushOffHighGround(map, moved.x, moved.z, s.y, PLAYER_RADIUS, MAX_STEP_UP);
-  const settled = resolve(map, eased.x, eased.z);
+  const settled = resolve(map, eased.x, eased.z, s.y);
   s.x = settled.x;
   s.z = settled.z;
 
@@ -186,7 +186,7 @@ export function stepPlayer(
   }
 
   // --- vertical ---
-  const ground = groundHeight(map, s.x, s.z);
+  const ground = surfaceHeight(map, s.x, s.z);
   const jumping = i.jump && grounded && s.dive === DIVE_NONE;
   if (jumping) s.vy = T.jumpVelocity;
   // Walking down a slope keeps the feet on it; only steeper drops (cliffs) are a fall.
