@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { MAP_1, MAP_2, MAPS, groundHeight, padSites, type MapDef } from "@catchme/shared";
+import { LOBBY_MAP, MAP_1, MAP_2, MAPS, groundHeight, padSites, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -211,8 +211,9 @@ describe("round loop", () => {
     const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
     Object.assign(round.states.get(id)!, { x: chaser.x + 1, y: chaser.y, z: chaser.z });
     await until(() => room.state.phase === "ended");
-    expect(runner.caught).toBe(true);
     expect(room.state.winner).toBe("chaser");
+    // The round is over: everyone is back in the lobby room, no longer knocked down.
+    expect(runner.caught).toBe(false);
   });
 
   it("a mid-round joiner spectates, and the next round rotates the chaser", async () => {
@@ -233,7 +234,7 @@ describe("round loop", () => {
     expect(room.state.players.get(late.sessionId)?.role).not.toBe("spectator");
   });
 
-  it("lets the host change the map on the end-of-round screen and stands everyone on its outer ring", async () => {
+  it("lets the host change the map on the end-of-round screen; everyone stays in the lobby room", async () => {
     const { room, clients } = await roundRoom(2, 0.1);
     clients[0]!.send("start");
     await until(() => room.state.phase === "running");
@@ -243,8 +244,8 @@ describe("round loop", () => {
     await until(() => room.state.mapId === MAP_2.id);
     expect(room.state.roundSeconds).toBe(MAP_2.defaultRoundSeconds);
     room.state.players.forEach((p) => {
-      expect(Math.hypot(p.x, p.z)).toBeCloseTo(MAP_2.runnerSpawnRadius, 1);
-      expect(p.y).toBe(groundHeight(MAP_2, p.x, p.z));
+      expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(LOBBY_MAP.outerRadius);
+      expect(p.y).toBe(0);
     });
   });
 });
@@ -398,7 +399,7 @@ describe("power-ups and items switch", () => {
   });
 
   it("gives a touched pad's power-up to the player in the synced state, and takes it away when caught", async () => {
-    const { room, clients } = await roundRoom(2, 0.1);
+    const { room, clients } = await roundRoom(3, 0.1);
     clients[0]!.send("start");
     await until(() => room.state.phase === "headstart");
     const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
@@ -415,5 +416,26 @@ describe("power-ups and items switch", () => {
     await until(() => room.state.players.get(runnerId)!.caught);
     expect(room.state.players.get(runnerId)!.powerUp).toBe("");
     expect(room.state.players.get(runnerId)!.doubleJump).toBe(0);
+  });
+});
+
+describe("lobby room", () => {
+  it("puts joiners in the lobby room, puts everyone back after a round, and never catches there", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    room.state.players.forEach((p) => expect(Math.hypot(p.x, p.z)).toBeLessThan(LOBBY_MAP.outerRadius));
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "running");
+    // The round map is far bigger than the lobby room, so runners spawn outside it.
+    expect([...room.state.players.values()].some((p) => Math.hypot(p.x, p.z) > LOBBY_MAP.outerRadius || p.role === "chaser")).toBe(true);
+    (room as unknown as { round: { timeLeft: number } }).round.timeLeft = 0.1;
+    await until(() => room.state.phase === "ended");
+    room.state.players.forEach((p) => {
+      expect(Math.hypot(p.x, p.z)).toBeLessThan(LOBBY_MAP.outerRadius);
+      expect(p.caught).toBe(false);
+    });
+    // Two players side by side in the lobby are never caught.
+    await sleep(200);
+    expect(room.state.players.size).toBe(2);
+    room.state.players.forEach((p) => expect(p.caught).toBe(false));
   });
 });

@@ -1,6 +1,8 @@
 import { Room, type Client } from "@colyseus/core";
 import {
   getMap,
+  LOBBY_MAP,
+  lobbySpawn,
   isMapId,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -85,9 +87,12 @@ export class GameRoom extends Room<GameState> {
     const p = new Player();
     Object.assign(p, sanitizeProfile(options));
     if (!this.state.hostId) this.state.hostId = client.sessionId;
-    // Mid-round joiners spectate until the next round; otherwise stand on the outer ring.
-    if (this.round && this.round.phase !== "ended") p.role = "spectator";
-    const spawn = spawnState(runnerSpawn(this.map, this.clients.length - 1, this.maxClients), this.map);
+    // Mid-round joiners spectate until the next round; otherwise they stand in the lobby room.
+    const midRound = this.inRoundPhase();
+    if (midRound) p.role = "spectator";
+    const spawn = midRound
+      ? spawnState(runnerSpawn(this.map, this.clients.length - 1, this.maxClients), this.map)
+      : spawnState(lobbySpawn(this.clients.length - 1, this.maxClients), LOBBY_MAP);
     p.x = spawn.x;
     p.y = spawn.y;
     p.z = spawn.z;
@@ -107,28 +112,39 @@ export class GameRoom extends Room<GameState> {
     }
   }
 
+  /** Whether a round is on (head start or running), as opposed to the lobby room. */
+  private inRoundPhase() {
+    const phase = this.state.phase;
+    return phase === "headstart" || phase === "running";
+  }
+
+  /** Stand everyone in the lobby room, free and uncaught, once a round is over. */
+  private placeInLobby() {
+    let i = 0;
+    const count = Math.max(this.state.players.size, 1);
+    this.state.players.forEach((p) => {
+      const spawn = spawnState(lobbySpawn(i++, count), LOBBY_MAP);
+      for (const k of PLAYER_STATE_KEYS) p[k] = spawn[k];
+      p.caught = false;
+      if (p.role === "spectator") p.role = "";
+      p.powerUp = "";
+      p.powerUpLeft = 0;
+    });
+  }
+
   private get map() {
     return getMap(this.state.mapId);
   }
 
   /**
    * Host picks the map, lobby screens only. The round length resets to the map's default (the host
-   * can adjust it afterwards) and everyone is stood on the new map's outer ring.
+   * can adjust it afterwards) and everyone stays in the lobby room.
    */
   private setMap(id: unknown) {
     const phase = this.state.phase;
     if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return;
     this.state.mapId = id;
     this.state.roundSeconds = clampRoundSeconds(this.map.defaultRoundSeconds);
-    let i = 0;
-    const count = Math.max(this.state.players.size, 1);
-    this.state.players.forEach((p) => {
-      const spawn = spawnState(runnerSpawn(this.map, i++, count), this.map);
-      p.x = spawn.x;
-      p.y = spawn.y;
-      p.z = spawn.z;
-      p.vy = 0;
-    });
   }
 
   /** Spectators: caught runners and mid-round joiners. */
@@ -187,6 +203,7 @@ export class GameRoom extends Room<GameState> {
   }
 
   private applyEvents(events: RoundEvent[]) {
+    let ended = false;
     for (const e of events) {
       if (e.type === "caught") {
         const p = this.state.players.get(e.runnerId);
@@ -194,9 +211,11 @@ export class GameRoom extends Room<GameState> {
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
         this.awardScores();
+        ended = true;
       }
     }
     if (this.round) this.syncRound();
+    if (ended) this.placeInLobby();
   }
 
   /** Add this round's points to each player's running score (persists while the room is open). */
@@ -255,7 +274,7 @@ export class GameRoom extends Room<GameState> {
       if (inRound && round.has(id)) return; // the round already moved this player
       // Lobby, ended screen and spectators: free movement unless knocked down.
       const cur = createPlayerState(Object.fromEntries(PLAYER_STATE_KEYS.map((k) => [k, p[k]])) as Partial<PlayerState>);
-      const next = stepPlayer(cur, p.caught || p.role === "spectator" ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.map);
+      const next = stepPlayer(cur, p.caught || p.role === "spectator" ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.inRoundPhase() ? this.map : LOBBY_MAP);
       for (const k of PLAYER_STATE_KEYS) p[k] = next[k];
     });
   }

@@ -592,6 +592,28 @@ function buildTerracedBowlMap(): MapDef {
 
 export const MAP_2: MapDef = buildTerracedBowlMap();
 
+/**
+ * The lobby room: a small flat round room, about 20 units across, where everyone stands whenever no
+ * round is running. Not a playable round map, so it is not in MAPS.
+ */
+export const LOBBY_MAP: MapDef = {
+  id: "lobby",
+  name: "Lobby",
+  defaultRoundSeconds: 0,
+  rings: [{ innerRadius: 0, outerRadius: 10, y: 0 }],
+  ramps: [],
+  walls: [],
+  outerRadius: 10,
+  border: { innerRadius: 10, thickness: 0.6, height: 1.2 },
+  runnerSpawnRadius: 6,
+  chaserSpawn: { x: 0, z: 0 },
+};
+
+/** Where player `index` of `count` stands in the lobby room. */
+export function lobbySpawn(index: number, count: number): SpawnPoint {
+  return runnerSpawn(LOBBY_MAP, index, count);
+}
+
 /** Every playable map by id. A new map becomes pickable by adding it here. */
 export const MAPS: Readonly<Record<string, MapDef>> = { [MAP_1.id]: MAP_1, [MAP_2.id]: MAP_2 };
 export const DEFAULT_MAP_ID = MAP_1.id;

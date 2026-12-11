@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
+  HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
   PLAYER_RADIUS, type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
@@ -25,6 +25,7 @@ import { POWER_UP_LABELS, controlsHint, compassIcons, inRound, powerUpRing, show
 import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
+import { LobbyBoard } from "./lobby-board";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -76,7 +77,9 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
-applyMap(currentMap);
+applyMap(LOBBY_MAP);
+const board = new LobbyBoard();
+scene.add(board.root);
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -146,16 +149,35 @@ async function main() {
   // reconciliation reads the server's values from there.
   const own = new OwnPlayer(createPlayerState(), currentMap);
   onMapChange.push((m) => own.setMap(m));
-  const syncMap = () => applyMap(getMap((room.state as { mapId: string }).mapId));
+  // The lobby room whenever no round is running; the host's chosen map only during a round.
+  const syncMap = () => {
+    const st = room.state as { mapId: string; phase: string };
+    applyMap(inRound(st.phase) ? getMap(st.mapId) : LOBBY_MAP);
+    board.root.visible = !inRound(st.phase);
+  };
+  let boardKey = "";
+  /** Redraw the board when something it shows changed (cheap check; called often). */
+  const redrawBoard = () => {
+    const rounds = (room.state as { roundsPlayed: number }).roundsPlayed;
+    const list = [...lobbyPlayers.values()];
+    const key = `${rounds}|${list.map((p) => `${p.nickname}:${p.color}:${p.score}:${p.lastRoundScore}`).join(",")}`;
+    if (key === boardKey) return;
+    boardKey = key;
+    board.update(list, rounds);
+  };
+  setInterval(redrawBoard, 500);
   syncMap();
   $(room.state).listen("mapId", () => {
     syncMap();
     refreshLobby();
   });
+  $(room.state).listen("phase", syncMap);
+  $(room.state).listen("roundsPlayed", redrawBoard);
 
   $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
+    redrawBoard();
     const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
     character.root.position.set(p.x, p.y, p.z);
     scene.add(character.root);
@@ -182,6 +204,7 @@ async function main() {
     players.delete(id);
     lobbyPlayers.delete(id);
     refreshLobby();
+    redrawBoard();
   });
 
   const chat = setupChat(room);
@@ -259,7 +282,7 @@ async function main() {
       r.phase = advancePhase(r.phase, speed, dt);
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
-      r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
+      r.character.setChaser(r.net.role === "chaser" && !r.net.caught && inRound(phase));
       r.halo.update(visible && r.net.doubleJump > 0 && !r.net.caught, now / 1000);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
