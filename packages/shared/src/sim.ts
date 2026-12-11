@@ -1,4 +1,4 @@
-import { TICK_DT, TUNING } from "./config";
+import { PLAYER_SCALE, TICK_DT, TUNING } from "./config";
 import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfWall, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
@@ -8,7 +8,7 @@ export const MOVE_SPEED = TUNING.moveSpeed;
 export const ARENA_HALF_SIZE = TUNING.arenaHalfSize;
 
 /** Collision radius of a player in plan view. */
-export const PLAYER_RADIUS = 0.5;
+export const PLAYER_RADIUS = 0.5 * PLAYER_SCALE;
 
 /** Highest ledge a player can walk up in one tick. Taller ledges (ring edges, ramp flanks) block. */
 export const MAX_STEP_UP = 0.5;

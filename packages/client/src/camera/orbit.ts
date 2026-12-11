@@ -1,6 +1,7 @@
+import { PLAYER_SCALE } from "@catchme/shared";
 import { clampCameraDistance, type Blocker, type Vec3 } from "./collision";
 
-export const CAMERA_DISTANCE = 7;
+export const CAMERA_DISTANCE = 7 * PLAYER_SCALE;
 export const CAMERA_RADIUS = 0.4;
 const MIN_PITCH = -0.2;
 const MAX_PITCH = 1.3;
@@ -26,7 +27,7 @@ export class OrbitCamera {
 
   /** Camera position for a player at `target`, pulled in so it never clips into a collider. */
   position(target: Vec3): Vec3 {
-    const pivot = { x: target.x, y: target.y + 1.5, z: target.z };
+    const pivot = { x: target.x, y: target.y + 1.5 * PLAYER_SCALE, z: target.z };
     const dir = this.direction();
     const d = clampCameraDistance(pivot, dir, this.distance, this.colliders, CAMERA_RADIUS);
     return { x: pivot.x + dir.x * d, y: pivot.y + dir.y * d, z: pivot.z + dir.z * d };
