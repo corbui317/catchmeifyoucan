@@ -21,7 +21,9 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { controlsHint, compassIcons, showCharacter, showCompass, staminaRing } from "./hud-rules";
+import { POWER_UP_LABELS, controlsHint, compassIcons, inRound, powerUpRing, showCharacter, showCompass, staminaRing } from "./hud-rules";
+import { PadView, type PadInfo } from "./pad-view";
+import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
@@ -29,6 +31,8 @@ const hud = document.getElementById("hud")!;
 const threatEl = document.getElementById("threat")!;
 let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
+const powerBar = document.getElementById("powerup")!;
+const powerIcon = document.getElementById("powericon")!;
 
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
@@ -83,7 +87,8 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   character: CharacterVisual;
-  net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number; nickname: string; color: string };
+  net: { role: string; caught: boolean; dive: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; powerUp: string; powerUpLeft: number };
+  halo: PowerHalo;
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
   last: { x: number; y: number; z: number } | null;
@@ -123,6 +128,7 @@ async function main() {
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
   $(room.state).listen("roundsPlayed", refreshLobby);
+  $(room.state).listen("powerups", refreshLobby);
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
@@ -147,14 +153,14 @@ async function main() {
     refreshLobby();
   });
 
-  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean }, id: string) => {
+  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
     const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
     character.root.position.set(p.x, p.y, p.z);
     scene.add(character.root);
     const buffer = new SnapshotBuffer();
-    players.set(id, { character, net: p, buffer, last: null, phase: 0, yaw: 0 });
+    players.set(id, { character, net: p, buffer, last: null, phase: 0, yaw: 0, halo: new PowerHalo(character.root) });
     if (id === myId) own.reset(readState(p));
     $(p).onChange(() => {
       refreshLobby();
@@ -170,6 +176,7 @@ async function main() {
     if (r) {
       scene.remove(r.character.root);
       dust.forget(id);
+      r.halo.dispose();
       r.character.dispose();
     }
     players.delete(id);
@@ -201,6 +208,7 @@ async function main() {
   }, TICK_DT * 1000);
 
   const dust = new DustView(scene);
+  const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.
   const pos = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -252,10 +260,13 @@ async function main() {
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
+      r.halo.update(visible && r.net.doubleJump > 0 && !r.net.caught, now / 1000);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
     dust.update(dt);
+    const pads = (inRound(phase) ? Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) : []) as PadInfo[];
+    padView.update(pads, now / 1000, camera);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed
@@ -277,6 +288,23 @@ async function main() {
         staminaBar.style.setProperty("--p", `${ring.fraction * 100}%`);
       } else staminaBar.style.display = "none";
     } else staminaBar.style.display = "none";
+    {
+      // Power-up icon and timer ring, mirrored to the left of the character from the stamina ring.
+      const me = myPlayer() as { powerUp?: string; powerUpLeft?: number } | undefined;
+      const pr = powerUpRing(role, phase, myPlayer()?.caught ?? false, me?.powerUp ?? "", me?.powerUpLeft ?? 0);
+      if (pr.visible && ownPos && !watching) {
+        camera.updateMatrixWorld();
+        right.setFromMatrixColumn(camera.matrixWorld, 0);
+        const p = ringAt.set(ownPos.x, ownPos.y + CHARACTER_HEIGHT * 0.55, ownPos.z).addScaledVector(right, -(PLAYER_RADIUS + 0.45)).project(camera);
+        if (p.z < 1) {
+          const at = `translate(${((p.x + 1) / 2) * innerWidth}px, ${((1 - p.y) / 2) * innerHeight}px)`;
+          powerBar.style.display = powerIcon.style.display = "block";
+          powerBar.style.transform = powerIcon.style.transform = at;
+          powerBar.style.setProperty("--p", `${pr.fraction * 100}%`);
+          powerIcon.textContent = POWER_UP_LABELS[pr.type] ?? "";
+        } else powerBar.style.display = powerIcon.style.display = "none";
+      } else powerBar.style.display = powerIcon.style.display = "none";
+    }
     const compassOn = showCompass(role, phase);
     setCompassVisible(compassOn);
     if (compassOn && me?.last) {
@@ -323,7 +351,7 @@ async function main() {
       }
       audioDirector.update({
         now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
-        map: currentMap, myDive: own.state.dive, players: ap,
+        map: currentMap, myDive: own.state.dive, players: ap, pads,
       });
     }
     const target = (followed ?? me)?.last;

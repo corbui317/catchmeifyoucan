@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPowerUp,
+} from "./index";
+
+describe("pad sites", () => {
+  it("puts about 4 pads on Map 1 and about 12 on Map 2", () => {
+    expect(padSites(MAP_1)).toHaveLength(4);
+    expect(padSites(MAP_2)).toHaveLength(12);
+  });
+
+  for (const map of [MAP_1, MAP_2]) {
+    describe(map.id, () => {
+      const sites = padSites(map);
+      it("keeps pads off walls, cover and the border, on flat ground", () => {
+        for (const s of sites) {
+          const clear = TUNING.padRadius;
+          let p = { x: s.x, z: s.z };
+          for (const w of map.walls) p = pushOutOfWall(w, p.x, p.z, clear);
+          p = pushOutOfMapCover(map, p.x, p.z, clear);
+          expect(p).toEqual({ x: s.x, z: s.z });
+          expect(Math.hypot(s.x, s.z)).toBeLessThan((map.border?.innerRadius ?? map.outerRadius) - clear);
+          expect(s.y).toBeCloseTo(groundHeight(map, s.x, s.z));
+          for (let a = 0; a < 8; a++) {
+            const h = groundHeight(map, s.x + Math.cos(a) * clear, s.z + Math.sin(a) * clear);
+            expect(Math.abs(h - s.y)).toBeLessThan(0.01);
+          }
+        }
+      });
+      it("keeps pads away from the chaser spawn and from each other", () => {
+        for (const s of sites) {
+          expect(Math.hypot(s.x - map.chaserSpawn.x, s.z - map.chaserSpawn.z)).toBeGreaterThanOrEqual(10);
+        }
+        let nearest = Infinity;
+        sites.forEach((a, i) => sites.forEach((b, j) => {
+          if (i < j) nearest = Math.min(nearest, Math.hypot(a.x - b.x, a.z - b.z));
+        }));
+        expect(nearest).toBeGreaterThanOrEqual(map === MAP_1 ? 14 : 20);
+      });
+    });
+  }
+});
+
+describe("rolling a pickup", () => {
+  it("picks by weight and treats a 0 weight as absent", () => {
+    expect(rollPowerUp({ doubleJump: 1 }, () => 0.99)).toBe("doubleJump");
+    expect(rollPowerUp({ doubleJump: 0 }, () => 0.5)).toBeUndefined();
+  });
+});
+
+describe("pickup field", () => {
+  const sites = [{ x: 0, y: 0, z: 0 }, { x: 20, y: 0, z: 0 }];
+  const make = () => new PickupField(sites, { doubleJump: 1 }, () => 0.5);
+
+  it("starts with every pad full and rolled", () => {
+    const f = make();
+    expect(f.pads.every((p) => p.full && p.kind === "doubleJump")).toBe(true);
+  });
+
+  it("gives a touched pad to one player, the nearest, and empties it", () => {
+    const f = make();
+    const taken = f.collect(new Map([["far", { x: 1, y: 0, z: 0 }], ["near", { x: 0.2, y: 0, z: 0 }]]));
+    expect(taken).toEqual([{ playerId: "near", padIndex: 0, kind: "doubleJump" }]);
+    expect(f.pads[0]!.full).toBe(false);
+    expect(f.pads[0]!.refillLeft).toBe(TUNING.padRefillSeconds);
+    expect(f.collect(new Map([["far", { x: 1, y: 0, z: 0 }]]))).toEqual([]);
+  });
+
+  it("breaks an exact tie by player order, so the result is the same on every run", () => {
+    const f = make();
+    const taken = f.collect(new Map([["a", { x: 1, y: 0, z: 0 }], ["b", { x: -1, y: 0, z: 0 }]]));
+    expect(taken.map((t) => t.playerId)).toEqual(["a"]);
+  });
+
+  it("ignores players on another level or out of reach", () => {
+    const f = make();
+    expect(f.collect(new Map([["up", { x: 0, y: 4, z: 0 }], ["far", { x: 5, y: 0, z: 0 }]]))).toEqual([]);
+  });
+
+  it("refills 30 s after it was taken with a fresh roll", () => {
+    const f = make();
+    f.collect(new Map([["a", { x: 0, y: 0, z: 0 }]]));
+    f.step(TUNING.padRefillSeconds - 0.1);
+    expect(f.pads[0]!.full).toBe(false);
+    f.step(0.1);
+    expect(f.pads[0]!.full).toBe(true);
+    expect(f.pads[0]!.refillLeft).toBe(0);
+  });
+
+  it("reset fills every pad", () => {
+    const f = make();
+    f.collect(new Map([["a", { x: 0, y: 0, z: 0 }]]));
+    f.reset();
+    expect(f.pads.every((p) => p.full)).toBe(true);
+  });
+});
