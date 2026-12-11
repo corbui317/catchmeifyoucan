@@ -573,6 +573,9 @@ describe("Map 2 slopes", () => {
   });
 });
 
+/** Map 2 without ladders, so running at a piece is blocked rather than climbed. */
+const MAP_2_PLAIN: MapDef = { ...MAP_2, ladders: [] };
+
 describe("Map 2 cover and border collision", () => {
   const cover = MAP_2.cover!;
   const pick = (kind: string) => cover.find((c) => c.kind === kind)!;
@@ -590,7 +593,7 @@ describe("Map 2 cover and border collision", () => {
         // Start 8 units out from the piece's middle and run straight through it.
         let s = spawnState({ x: mid.x + Math.cos(a) * 8, z: mid.z + Math.sin(a) * 8 }, MAP_2);
         for (let n = 0; n < secs(3); n++) {
-          s = stepPlayer(s, inp({ moveX: -Math.cos(a), moveZ: -Math.sin(a), sprint: true }), TICK_DT, MAP_2);
+          s = stepPlayer(s, inp({ moveX: -Math.cos(a), moveZ: -Math.sin(a), sprint: true }), TICK_DT, MAP_2_PLAIN);
           expect(distanceToCover(c, s.x, s.z), `${kind} from ${k}`).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
         }
       }
@@ -602,7 +605,7 @@ describe("Map 2 cover and border collision", () => {
     // Aim slightly off-center so the push-out has a sideways component.
     const start = { x: c.x - 6, z: c.z + 0.6 };
     let s = spawnState(start, MAP_2);
-    for (let n = 0; n < secs(1.5); n++) s = stepPlayer(s, inp({ moveX: 1 }), TICK_DT, MAP_2);
+    for (let n = 0; n < secs(1.5); n++) s = stepPlayer(s, inp({ moveX: 1 }), TICK_DT, MAP_2_PLAIN);
     expect(s.x).toBeGreaterThan(c.x + 0.5); // got past it
     expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
   });
@@ -615,7 +618,7 @@ describe("Map 2 cover and border collision", () => {
       let moved = 0;
       for (let n = 0; n < secs(1); n++) {
         const before = s;
-        s = stepPlayer(s, inp({ moveX: 1, moveZ: 0.3 }), TICK_DT, MAP_2);
+        s = stepPlayer(s, inp({ moveX: 1, moveZ: 0.3 }), TICK_DT, MAP_2_PLAIN);
         moved += Math.hypot(s.x - before.x, s.z - before.z);
       }
       expect(moved).toBeGreaterThan(0);
@@ -629,7 +632,7 @@ describe("Map 2 cover and border collision", () => {
       let s = spawnState({ x: Math.cos(a) * 112, z: Math.sin(a) * 112 }, MAP_2);
       let tangent = 0;
       for (let n = 0; n < secs(4); n++) {
-        s = stepPlayer(s, inp({ moveX: Math.cos(a + 0.3), moveZ: Math.sin(a + 0.3), sprint: true }), TICK_DT, MAP_2);
+        s = stepPlayer(s, inp({ moveX: Math.cos(a + 0.3), moveZ: Math.sin(a + 0.3), sprint: true }), TICK_DT, MAP_2_PLAIN);
         expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(MAP_2.border!.innerRadius - PLAYER_RADIUS + 1e-6);
         tangent = Math.atan2(s.z, s.x);
       }
@@ -640,7 +643,7 @@ describe("Map 2 cover and border collision", () => {
   it("still pushes a body out when its center starts inside a piece", () => {
     for (const c of cover) {
       const mid = around(c);
-      const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2);
+      const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2_PLAIN);
       expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
     }
   });

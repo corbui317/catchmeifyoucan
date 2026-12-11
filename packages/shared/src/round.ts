@@ -198,6 +198,8 @@ export class Round {
     this.elapsed += TICK_DT;
     for (const id of hits) {
       this.caught.add(id);
+      const down = this.states.get(id);
+      if (down?.climb) this.states.set(id, { ...down, climb: 0 }); // knocked off a ladder
       this.caughtAt.set(id, this.elapsed);
       this.clearPowerUp(id);
       this.catches++;

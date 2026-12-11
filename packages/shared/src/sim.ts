@@ -1,4 +1,5 @@
 import { PLAYER_SCALE, TICK_DT, TUNING } from "./config";
+import { findGrabbableLadder, ladderNormal, ladderRoofPoint, ladderStandPoint } from "./ladder";
 import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfMapWalls, surfaceHeight, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
@@ -67,12 +68,16 @@ export interface PlayerState {
   airJumpUsed: number;
   /** 1 if jump was held on the previous tick, so an air jump needs a fresh press. */
   jumpHeld: number;
+  /** 0 when not on a ladder, else the index of the ladder being climbed plus one. */
+  climb: number;
+  /** Seconds until a ladder may be grabbed again. */
+  ladderCooldown: number;
 }
 
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
   "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
-  "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld",
+  "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown",
 ] as const satisfies readonly (keyof PlayerState)[];
 
 export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
@@ -91,6 +96,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     faceX: 0, faceZ: -1,
     speedMul: 1,
     doubleJump: 0, glide: 0, invulnerable: 0, airJumpUsed: 0, jumpHeld: 0,
+    climb: 0, ladderCooldown: 0,
     ...init,
   };
 }
@@ -146,7 +152,28 @@ export function stepPlayer(
   const s: PlayerState = { ...state };
   const T = TUNING;
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
+  if (s.climb > 0) return stepClimb(s, i, dt, map);
   const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z) + EPS;
+
+  // --- ladder: walk into a ladder's face to grab it ---
+  s.ladderCooldown = Math.max(0, s.ladderCooldown - dt);
+  if (s.ladderCooldown <= EPS && s.dive === DIVE_NONE && s.slide === 0 && wantsMove) {
+    const found = findGrabbableLadder(map, s.x, s.y, s.z, i.moveX, i.moveZ, PLAYER_RADIUS);
+    if (found >= 0) {
+      const ladder = map.ladders![found]!;
+      const at = ladderStandPoint(ladder, PLAYER_RADIUS);
+      const n = ladderNormal(ladder);
+      s.climb = found + 1;
+      s.x = at.x;
+      s.z = at.z;
+      s.vy = 0;
+      s.faceX = -n.x;
+      s.faceZ = -n.z;
+      s.airJumpUsed = 0;
+      s.jumpHeld = i.jump ? 1 : 0;
+      return s;
+    }
+  }
 
   // --- dive phases ---
   if (s.dive === DIVE_NONE) {
@@ -270,6 +297,58 @@ export function stepPlayer(
     s.y = ground;
     s.vy = 0;
     s.airJumpUsed = 0;
+  }
+  return s;
+}
+
+/**
+ * One tick on a ladder: move input toward the face climbs, away climbs down, jump lets go, the top
+ * steps onto the roof and the foot steps off onto the ground. No sprinting, diving or sliding, and
+ * stamina only refills.
+ */
+function stepClimb(s: PlayerState, i: PlayerInput, dt: number, map: MapDef): PlayerState {
+  const ladder = map.ladders?.[s.climb - 1];
+  if (!ladder) {
+    s.climb = 0;
+    return s;
+  }
+  const T = TUNING;
+  const n = ladderNormal(ladder);
+  s.sprintRest += dt;
+  if (s.sprintRest >= T.staminaRefillDelay - EPS) s.stamina = Math.min(T.staminaMax, s.stamina + T.staminaRefillPerSec * dt);
+  s.ladderCooldown = Math.max(0, s.ladderCooldown - dt);
+  s.faceX = -n.x;
+  s.faceZ = -n.z;
+  s.vy = 0;
+
+  if (i.jump) {
+    // Let go: hop a little away from the face and fall.
+    s.climb = 0;
+    s.ladderCooldown = T.ladderRegrabSeconds;
+    s.x += n.x * 0.3;
+    s.z += n.z * 0.3;
+    s.vy = T.ladderJumpOffVelocity;
+    s.jumpHeld = 1;
+    return s;
+  }
+  s.jumpHeld = 0;
+
+  const push = -(i.moveX * n.x + i.moveZ * n.z);
+  const dir = push > 0.2 ? 1 : push < -0.2 ? -1 : 0;
+  s.y += dir * T.ladderSpeed * dt;
+  if (s.y >= ladder.topY - EPS) {
+    // Step onto the roof.
+    const roof = ladderRoofPoint(ladder, 0.4);
+    s.climb = 0;
+    s.ladderCooldown = T.ladderRegrabSeconds;
+    s.x = roof.x;
+    s.z = roof.z;
+    s.y = ladder.topY;
+  } else if (s.y <= ladder.baseY + EPS) {
+    // Back at the foot.
+    s.climb = 0;
+    s.ladderCooldown = T.ladderRegrabSeconds;
+    s.y = ladder.baseY;
   }
   return s;
 }
