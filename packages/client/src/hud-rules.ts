@@ -20,8 +20,11 @@ export function staminaRing(role: string, phase: string, caught: boolean, stamin
   return { visible: showStamina(role, phase) && !caught && fraction < 1, fraction };
 }
 
+/** The colour of each power-up on its pad and on the player who holds it. */
+export const POWER_UP_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e, pistol: 0xff7a45 };
+
 /** Short icon text for each power-up, shown inside its HUD ring. */
-export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒" };
+export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒", glide: "🪂", invulnerable: "🛡" };
 
 /**
  * The power-up ring beside the stamina ring: the icon plus how much of its time is left (1 = just taken).

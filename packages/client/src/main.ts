@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
+  HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
   PLAYER_RADIUS, type Hat, type PlayerState,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
@@ -21,12 +21,13 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { ITEM_LABELS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
+import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
 import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
 import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
+import { LobbyBoard } from "./lobby-board";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -80,7 +81,9 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
-applyMap(currentMap);
+applyMap(LOBBY_MAP);
+const board = new LobbyBoard();
+scene.add(board.root);
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -91,7 +94,7 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   character: CharacterVisual;
-  net: { role: string; caught: boolean; dive: number; slide: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; powerUp: string; powerUpLeft: number; item: string; stun: number };
+  net: { role: string; caught: boolean; dive: number; slide: number; climb: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; glide: number; invulnerable: number; powerUp: string; powerUpLeft: number; item: string; stun: number };
   halo: PowerHalo;
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
@@ -151,16 +154,35 @@ async function main() {
   // reconciliation reads the server's values from there.
   const own = new OwnPlayer(createPlayerState(), currentMap);
   onMapChange.push((m) => own.setMap(m));
-  const syncMap = () => applyMap(getMap((room.state as { mapId: string }).mapId));
+  // The lobby room whenever no round is running; the host's chosen map only during a round.
+  const syncMap = () => {
+    const st = room.state as { mapId: string; phase: string };
+    applyMap(inRound(st.phase) ? getMap(st.mapId) : LOBBY_MAP);
+    board.root.visible = !inRound(st.phase);
+  };
+  let boardKey = "";
+  /** Redraw the board when something it shows changed (cheap check; called often). */
+  const redrawBoard = () => {
+    const rounds = (room.state as { roundsPlayed: number }).roundsPlayed;
+    const list = [...lobbyPlayers.values()];
+    const key = `${rounds}|${list.map((p) => `${p.nickname}:${p.color}:${p.score}:${p.lastRoundScore}`).join(",")}`;
+    if (key === boardKey) return;
+    boardKey = key;
+    board.update(list, rounds);
+  };
+  setInterval(redrawBoard, 500);
   syncMap();
   $(room.state).listen("mapId", () => {
     syncMap();
     refreshLobby();
   });
+  $(room.state).listen("phase", syncMap);
+  $(room.state).listen("roundsPlayed", redrawBoard);
 
-  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number; item: string; stun: number }, id: string) => {
+  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; glide: number; invulnerable: number; powerUp: string; powerUpLeft: number; item: string; stun: number }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
+    redrawBoard();
     const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
     character.root.position.set(p.x, p.y, p.z);
     scene.add(character.root);
@@ -187,6 +209,7 @@ async function main() {
     players.delete(id);
     lobbyPlayers.delete(id);
     refreshLobby();
+    redrawBoard();
   });
 
   const chat = setupChat(room);
@@ -247,13 +270,13 @@ async function main() {
       const visible = showCharacter(r.net.role, phase);
       r.character.root.visible = visible;
       // Own player: prediction leads the server, so pose from it; everyone else from synced state.
-      let look = { dive: r.net.dive, slide: r.net.slide, faceX: r.net.faceX, faceZ: r.net.faceZ };
+      let look = { dive: r.net.dive, slide: r.net.slide, climb: r.net.climb, faceX: r.net.faceX, faceZ: r.net.faceZ };
       if (id === myId) {
         // Blend between the last two predicted ticks so 30 Hz sim looks smooth at display rate.
         const p = own.renderPosition(performance.now());
         pos.set(p.x, p.y, p.z);
         const cur = own.state;
-        look = { dive: cur.dive, slide: cur.slide, faceX: cur.faceX, faceZ: cur.faceZ };
+        look = { dive: cur.dive, slide: cur.slide, climb: cur.climb, faceX: cur.faceX, faceZ: cur.faceZ };
         if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement);
         ownStamina = cur.stamina;
       } else {
@@ -261,10 +284,11 @@ async function main() {
         if (!s) continue;
         pos.set(s.x, s.y, s.z);
       }
-      const speed = r.last && dt > 0 ? Math.hypot(pos.x - r.last.x, pos.z - r.last.z) / dt : 0;
+      // On a ladder the limbs follow the vertical speed instead.
+      const speed = r.last && dt > 0 ? (look.climb > 0 ? Math.abs(pos.y - r.last.y) : Math.hypot(pos.x - r.last.x, pos.z - r.last.z)) / dt : 0;
       // Dust uses the own player's predicted speed: the rendered one includes easing of server corrections.
-      const dustSpeed = id === myId ? own.horizontalSpeed() : speed;
-      const airborne = pos.y - surfaceHeight(currentMap, pos.x, pos.z) > 0.15;
+      const dustSpeed = look.climb > 0 ? 0 : id === myId ? own.horizontalSpeed() : speed;
+      const airborne = look.climb === 0 && pos.y - surfaceHeight(currentMap, pos.x, pos.z, pos.y) > 0.15;
       if (r.last) {
         r.last.x = pos.x;
         r.last.y = pos.y;
@@ -273,10 +297,11 @@ async function main() {
       r.phase = advancePhase(r.phase, speed, dt);
       if (Math.hypot(look.faceX, look.faceZ) > 0.01) r.yaw = Math.atan2(-look.faceX, -look.faceZ);
       r.character.root.position.copy(pos);
-      r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
-      r.halo.update(visible && r.net.doubleJump > 0 && !r.net.caught, now / 1000);
+      r.character.setChaser(r.net.role === "chaser" && !r.net.caught && inRound(phase));
+      const kind = r.net.invulnerable > 0 ? "invulnerable" : r.net.glide > 0 ? "glide" : "doubleJump";
+      r.halo.update(visible && r.net.powerUp !== "" && !r.net.caught, now / 1000, POWER_UP_COLORS[kind]);
       r.character.setHeldItem?.(visible && !r.net.caught ? r.net.item : "");
-      r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, stun: r.net.stun, phase: r.phase }), r.yaw, dt);
+      r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, climb: look.climb, caught: r.net.caught, stun: r.net.stun, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
     dust.update(dt);
@@ -369,14 +394,14 @@ async function main() {
     }
     {
       const st = room.state as unknown as { phase: string; headstartLeft: number };
-      const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number; slide: number }>();
+      const ap = new Map<string, { pos: { x: number; y: number; z: number }; role: string; caught: boolean; dive: number; slide: number; climb: number }>();
       for (const [id, r] of players) {
         if (!r.last || !showCharacter(r.net.role, st.phase)) continue;
-        ap.set(id, { pos: r.last, role: r.net.role, caught: r.net.caught, dive: r.net.dive, slide: r.net.slide });
+        ap.set(id, { pos: r.last, role: r.net.role, caught: r.net.caught, dive: r.net.dive, slide: r.net.slide, climb: r.net.climb });
       }
       audioDirector.update({
         now: now / 1000, phase: st.phase, headstartLeft: st.headstartLeft, myId,
-        map: currentMap, myDive: own.state.dive, mySlide: own.state.slide, players: ap, pads,
+        map: currentMap, myDive: own.state.dive, mySlide: own.state.slide, myClimb: own.state.climb, players: ap, pads,
       });
     }
     const target = (followed ?? me)?.last;

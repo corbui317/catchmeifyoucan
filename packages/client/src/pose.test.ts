@@ -37,4 +37,13 @@ describe("computePose", () => {
   it("advances the phase faster at speed", () => {
     expect(advancePhase(0, 10, 0.1)).toBeGreaterThan(advancePhase(0, 0, 0.1));
   });
+  it("climbs with arms reaching up, swinging in opposition, and hangs still when not moving", () => {
+    const moving = computePose({ ...base, climb: 1, speed: 3 });
+    expect(moving.armL).toBeLessThan(-1.5);
+    expect(moving.legL).toBeCloseTo(1 - moving.legR);
+    expect(moving.pitch).toBeLessThan(0.3);
+    const hang = computePose({ ...base, climb: 1, speed: 0 });
+    expect(hang.legL).toBeCloseTo(hang.legR);
+    expect(hang.armL).toBeCloseTo(hang.armR);
+  });
 });

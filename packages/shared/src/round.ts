@@ -106,6 +106,11 @@ export interface RoundOptions {
 }
 
 /** A power-up a player holds: its type and the seconds it has left. */
+/** The sim flags a power-up switches on (all others off, since a player holds one at a time). */
+function effectsOf(kind: PowerUpType | undefined) {
+  return { doubleJump: kind === "doubleJump" ? 1 : 0, glide: kind === "glide" ? 1 : 0, invulnerable: kind === "invulnerable" ? 1 : 0 };
+}
+
 export interface ActivePowerUp {
   type: PowerUpType;
   left: number;
@@ -159,6 +164,14 @@ export class Round {
     return [...this.runners].filter((id) => !this.caught.has(id));
   }
 
+  /**
+   * Whether a player is invulnerable right now. A runner who is can't be caught (or hit by a pistol);
+   * a chaser who is can't be stunned by one. The pistol rules should ask this.
+   */
+  isInvulnerable(id: string): boolean {
+    return (this.states.get(id)?.invulnerable ?? 0) > 0;
+  }
+
   has(id: string): boolean {
     return this.states.has(id);
   }
@@ -193,11 +206,13 @@ export class Round {
     }
 
     const chaser = this.states.get(this.chaserId)!;
-    // A chaser knocked down by a pistol can't catch anyone; a stunned runner can still be caught.
-    const hits = chaser.stun > 1e-9 ? [] : detectCatches(chaser, this.runnerPositions(this.alive), this.history, lagTicksFor(chaserLagMs));
+    // A chaser knocked down by a pistol can't catch anyone; a stunned runner can still be caught, unless invulnerable.
+    const hits = chaser.stun > 1e-9 ? [] : detectCatches(chaser, this.runnerPositions(this.alive.filter((id) => !this.isInvulnerable(id))), this.history, lagTicksFor(chaserLagMs));
     this.elapsed += TICK_DT;
     for (const id of hits) {
       this.caught.add(id);
+      const down = this.states.get(id);
+      if (down?.climb) this.states.set(id, { ...down, climb: 0 }); // knocked off a ladder
       this.caughtAt.set(id, this.elapsed);
       this.clearPowerUp(id);
       this.clearItem(id);
@@ -275,7 +290,7 @@ export class Round {
       if (isItem(taken.kind)) this.items.set(taken.playerId, taken.kind);
       else {
         this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
-        this.states.get(taken.playerId)!.doubleJump = taken.kind === "doubleJump" ? 1 : 0;
+        Object.assign(this.states.get(taken.playerId)!, effectsOf(taken.kind));
       }
       events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, kind: taken.kind });
     }
@@ -323,15 +338,10 @@ export class Round {
     }
   }
 
-  /** Knock a player down for the pistol stun time. Anything that holds a player up (a ladder) lets go while `stun` is set. */
+  /** Knock a player down for the pistol stun time. A climber is knocked off the ladder on the next sim step. */
   private knockDown(id: string) {
     const st = this.states.get(id);
     if (st) st.stun = TUNING.pistolStunSeconds;
-  }
-
-  /** Invulnerable players can't be caught or shot. The power-up itself arrives with its own ticket; until then none exists. */
-  private isInvulnerable(id: string): boolean {
-    return (this.powerUps.get(id)?.type as string | undefined) === "invulnerability";
   }
 
   /** Empty a player's item slot. */
@@ -349,7 +359,7 @@ export class Round {
   private clearPowerUp(id: string) {
     this.powerUps.delete(id);
     const st = this.states.get(id);
-    if (st) st.doubleJump = 0;
+    if (st) Object.assign(st, effectsOf(undefined));
   }
 
   private runnerPositions(ids: string[]): Map<string, PlayerState> {
