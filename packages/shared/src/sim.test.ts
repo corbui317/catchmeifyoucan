@@ -253,6 +253,97 @@ describe("slide", () => {
   });
 });
 
+describe("slide openings", () => {
+  const GAP = { center: 0, halfWidth: 1.25, clearance: 1 };
+  // A wall across x = 10 (long axis along z), 1 thick and 3 tall, with a gap in the middle.
+  const WALLED: MapDef = {
+    ...OPEN,
+    walls: [{ x: 10, z: 0, angle: Math.PI / 2, halfLength: 6, halfThickness: 0.5, height: 3, walkableTop: true, openings: [GAP] }],
+  };
+  const sprintSpeed = TUNING.moveSpeed * TUNING.sprintMultiplier;
+  const slideGo = { moveX: 1, sprint: true, slide: true };
+  const from = (x: number, z = 0) => createPlayerState({ x, z, faceX: 1, faceZ: 0 });
+
+  it("blocks walking and sprinting into an opening", () => {
+    for (const sprint of [false, true]) {
+      const s = run(from(5), secs(3), { moveX: 1, sprint }, WALLED);
+      expect(s.x).toBeLessThanOrEqual(10 - 0.5 - PLAYER_RADIUS + 1e-6);
+    }
+  });
+  it("blocks jumping and diving into an opening", () => {
+    let s = from(5);
+    for (let n = 0; n < secs(3); n++) s = stepPlayer(s, inp({ moveX: 1, sprint: true, jump: n % 20 === 0 }), TICK_DT, WALLED);
+    expect(s.x).toBeLessThan(10);
+    s = run(from(5), secs(3), { moveX: 1, dive: true }, WALLED);
+    expect(s.x).toBeLessThan(10);
+  });
+  it("lets a slide through an opening, and only at the opening", () => {
+    const through = run(from(10 - 0.5 - sprintSpeed * 0.35), secs(1.5), slideGo, WALLED);
+    expect(through.x).toBeGreaterThan(10 + 0.5);
+    const beside = run(from(10 - 0.5 - sprintSpeed * 0.35, 3), secs(1.5), slideGo, WALLED);
+    expect(beside.x).toBeLessThan(10);
+  });
+  it("keeps sliding until clear when the slide would end inside the wall", () => {
+    // Timed so the 0.7 s of slide runs out with the body in the middle of the wall.
+    let s = from(10 - sprintSpeed * TUNING.slideTime);
+    let stood = false;
+    for (let n = 0; n < secs(2); n++) {
+      s = stepPlayer(s, inp(slideGo), TICK_DT, WALLED);
+      if (s.slide === 0 && Math.abs(s.x - 10) < 0.5 + PLAYER_RADIUS) stood = true;
+    }
+    expect(stood).toBe(false);
+    expect(s.x).toBeGreaterThan(10 + 0.5);
+  });
+  it("stops extending after the cap even if still under an opening", () => {
+    // A slide aimed along the wall's length at the gap's edge-line never clears it in time.
+    const along = { ...WALLED, walls: [{ ...WALLED.walls[0]!, halfLength: 60, openings: [{ ...GAP, halfWidth: 50 }] }] };
+    let s = createPlayerState({ x: 10, z: -20, faceX: 0, faceZ: 1 });
+    // Inside the wall's footprint, lined up with the long gap: pushed out, so it ends within the cap.
+    for (let n = 0; n < secs(TUNING.slideTime + TUNING.slideMaxExtension + 0.5); n++) s = stepPlayer(s, inp({ moveZ: 1, sprint: true, slide: n === 0 }), TICK_DT, along);
+    expect(s.slide).toBe(0);
+  });
+  it("does not extend a slide that ends in the open", () => {
+    const s = run(from(0), secs(TUNING.slideTime), slideGo, WALLED);
+    expect(s.slide).toBe(0);
+  });
+  it("lets a body stand on the roof above an opening, and slide under it", () => {
+    const roof = { ...from(10), y: 3 };
+    let s = stepPlayer(roof, inp(), TICK_DT, WALLED);
+    expect(s.y).toBe(3);
+    s = stepPlayer(from(10), inp(), TICK_DT, WALLED);
+    expect(s.y).toBe(0);
+  });
+  it("opens up Map 1 and Map 2 evenly", () => {
+    const gaps1 = MAP_1.walls.filter((w) => w.openings?.length);
+    expect(gaps1.length).toBe(8);
+    expect(MAP_1.walls.filter((w) => w.halfLength === 3 && w.openings).length).toBe(4);
+    const gaps2 = MAP_2.cover!.filter((c) => c.openings?.length);
+    for (const kind of ["arc", "block"]) {
+      const all = MAP_2.cover!.filter((c) => c.kind === kind);
+      const withGap = gaps2.filter((c) => c.kind === kind);
+      expect(withGap.length).toBeGreaterThanOrEqual(Math.floor(all.length / 2));
+      expect(withGap.length).toBeLessThanOrEqual(Math.ceil(all.length / 2));
+    }
+    expect(gaps2.some((c) => c.kind === "pillar")).toBe(false);
+  });
+  it("slides through a Map 2 arc and a Map 2 block, and is blocked on foot", () => {
+    for (const kind of ["arc", "block"]) {
+      const c = MAP_2.cover!.find((p) => p.kind === kind && p.openings)!;
+      const mid = c.kind === "arc" ? { x: c.cx + Math.cos(c.openings![0]!.center) * c.radius, z: c.cz + Math.sin(c.openings![0]!.center) * c.radius } : { x: c.kind === "block" ? c.x : 0, z: c.kind === "block" ? c.z : 0 };
+      // Approach along the piece's across direction: radially for an arc, along the block's v axis.
+      const dir = c.kind === "arc" ? { x: -Math.cos(c.openings![0]!.center), z: -Math.sin(c.openings![0]!.center) } : { x: -Math.sin((c as { angle: number }).angle), z: Math.cos((c as { angle: number }).angle) };
+      const start = { x: mid.x - dir.x * 4, z: mid.z - dir.z * 4 };
+      const go = (extra: Partial<PlayerInput>) => {
+        let s = createPlayerState({ x: start.x, y: groundHeight(MAP_2, start.x, start.z), z: start.z, faceX: dir.x, faceZ: dir.z });
+        for (let n = 0; n < secs(2); n++) s = stepPlayer(s, inp({ moveX: dir.x, moveZ: dir.z, sprint: true, ...extra }), TICK_DT, MAP_2);
+        return Math.hypot(s.x - mid.x, s.z - mid.z) * Math.sign((s.x - mid.x) * dir.x + (s.z - mid.z) * dir.z);
+      };
+      expect(go({}), `${kind} on foot`).toBeLessThan(0);
+      expect(go({ slide: true }), `${kind} sliding`).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe("sanitizeInput", () => {
   it("replaces junk and clamps length", () => {
     expect(sanitizeInput({ moveX: NaN, moveZ: Infinity })).toMatchObject({ moveX: 0, moveZ: 0, sprint: false });

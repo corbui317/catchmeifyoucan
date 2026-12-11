@@ -66,7 +66,7 @@ export class AudioDirector {
         this.tracks.set(id, t);
       }
       const gain = positionalGain(dist(p));
-      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
+      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z, p.pos.y)) < 0.15;
       const dive = id === f.myId ? f.myDive : p.dive;
       const slide = id === f.myId ? f.mySlide : p.slide;
       const climbing = (id === f.myId ? f.myClimb ?? p.climb ?? 0 : p.climb ?? 0) > 0 && !p.caught;

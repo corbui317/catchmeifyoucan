@@ -1,6 +1,6 @@
 import { PLAYER_SCALE, TICK_DT, TUNING } from "./config";
 import { findGrabbableLadder, ladderNormal, ladderRoofPoint, ladderStandPoint } from "./ladder";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfMapWalls, surfaceHeight, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfMapWalls, surfaceHeight, underOpening, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -127,11 +127,11 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
 }
 
 /** Keep a position inside the arena boundary and out of the pieces that block a body at feet height `y`. */
-function resolve(map: MapDef, x: number, z: number, y: number): PlanPoint {
+function resolve(map: MapDef, x: number, z: number, y: number, sliding = false): PlanPoint {
   let p = { x, z };
   for (let pass = 0; pass < 2; pass++) {
-    p = pushOutOfMapWalls(map, p.x, p.z, PLAYER_RADIUS, y);
-    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS, y);
+    p = pushOutOfMapWalls(map, p.x, p.z, PLAYER_RADIUS, y, sliding);
+    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS, y, sliding);
   }
   return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
@@ -153,7 +153,7 @@ export function stepPlayer(
   const T = TUNING;
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
   if (s.climb > 0) return stepClimb(s, i, dt, map);
-  const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z) + EPS;
+  const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z, s.y) + EPS;
 
   // --- ladder: walk into a ladder's face to grab it ---
   s.ladderCooldown = Math.max(0, s.ladderCooldown - dt);
@@ -223,7 +223,12 @@ export function stepPlayer(
     vx = s.faceX * speed;
     vz = s.faceZ * speed;
     s.slideTimer -= dt;
-    if (s.slideTimer <= EPS) {
+    // Never stand up inside a wall: past its time the slide runs on (slideTimer going negative,
+    // up to a cap) while the body is, or is about to be, under an opening.
+    const underGap =
+      s.slideTimer > -T.slideMaxExtension &&
+      (underOpening(map, s.x, s.z, PLAYER_RADIUS, s.y) || underOpening(map, s.x + vx * dt, s.z + vz * dt, PLAYER_RADIUS, s.y));
+    if (s.slideTimer <= EPS && !underGap) {
       s.slide = 0;
       s.slideTimer = 0;
       s.slideBlend = T.slideBlendTime;
@@ -252,14 +257,15 @@ export function stepPlayer(
     vx = dirX * speed;
     vz = dirZ * speed;
   }
+  const sliding = s.slide === 1;
   const attempt = (mx: number, mz: number): PlanPoint | null => {
-    const p = resolve(map, s.x + mx, s.z + mz, s.y);
+    const p = resolve(map, s.x + mx, s.z + mz, s.y, sliding);
     return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };
-  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z, s.y);
+  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z, s.y, sliding);
   // A body left beside a cliff or ramp flank (after dropping off its side) is eased back out of it.
   const eased = pushOffHighGround(map, moved.x, moved.z, s.y, PLAYER_RADIUS, MAX_STEP_UP);
-  const settled = resolve(map, eased.x, eased.z, s.y);
+  const settled = resolve(map, eased.x, eased.z, s.y, sliding);
   s.x = settled.x;
   s.z = settled.z;
 
@@ -275,7 +281,7 @@ export function stepPlayer(
   }
 
   // --- vertical ---
-  const ground = surfaceHeight(map, s.x, s.z);
+  const ground = surfaceHeight(map, s.x, s.z, s.y);
   const jumping = i.jump && grounded && s.dive === DIVE_NONE && s.slide === 0;
   // A second, full jump in the air: needs the power-up and a fresh press, once per airtime.
   const airJump = !jumping && !grounded && i.jump && !s.jumpHeld && s.doubleJump > 0 && s.airJumpUsed === 0 && s.dive === DIVE_NONE;
