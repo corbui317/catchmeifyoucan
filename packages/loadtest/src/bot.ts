@@ -1,4 +1,4 @@
-import type { PlayerInput } from "@catchme/shared";
+import { TUNING, type PlayerInput } from "@catchme/shared";
 import type { MapSpots, Spot } from "./spots";
 
 /** What a bot knows about a player, read from the synced room state. */
@@ -170,7 +170,8 @@ export function botInput(mem: BotMemory, view: BotView): PlayerInput {
     const item = me.item ?? "";
     if (!item) mem.smokeHold = 0;
     if (item === "pistol" && foe && foe.len < 35 && random() < 0.3) {
-      aim = { x: foe.x, y: 0, z: foe.z };
+      // Shots start at the camera pivot, above the body: tilt down to the target's middle (same ground assumed).
+      aim = { x: foe.x, y: -(TUNING.aimOriginHeight - TUNING.pistolHitHeight / 2) / Math.max(foe.len, 1e-6), z: foe.z };
       use = !mem.usePrev;
     } else if (item === "grapple" && random() < 0.2) {
       const roof = nearest(me, view.spots?.roofs ?? []);

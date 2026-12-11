@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { rayHitsPlayer, sanitizeInput, shotRay } from "@catchme/shared";
 import { botInput, newMemory } from "./bot";
 import type { MapSpots } from "./spots";
 
@@ -78,7 +79,11 @@ describe("botInput", () => {
     const v = () => view({ item: "pistol" }, [{ role: "chaser", x: 20 }], seeded(0));
     const a = botInput(mem, v());
     expect(a.use).toBe(true);
-    expect([a.aimX, a.aimY, a.aimZ]).toEqual([1, 0, 0]);
+    expect(a.aimX).toBeGreaterThan(0.9);
+    expect(a.aimZ).toBe(0);
+    // The shot, as the server builds it, lands on the chaser's body.
+    const ray = shotRay({ x: 0, y: 0, z: 0 }, { faceX: 0, faceZ: 1 }, sanitizeInput(a));
+    expect(rayHitsPlayer(ray, { x: 20, y: 0, z: 0 })).toBeDefined();
     expect(botInput(mem, v()).use).toBe(false);
     expect(botInput(mem, v()).use).toBe(true);
   });
