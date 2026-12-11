@@ -72,6 +72,13 @@ describe("pickup field", () => {
     expect(taken.map((t) => t.playerId)).toEqual(["a"]);
   });
 
+  it("gives a player standing on two pads only one of them", () => {
+    const f = new PickupField([{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }], { doubleJump: 1 }, () => 0.5);
+    const taken = f.collect(new Map([["a", { x: 0.4, y: 0, z: 0 }]]));
+    expect(taken).toHaveLength(1);
+    expect(f.pads.filter((p) => p.full)).toHaveLength(1);
+  });
+
   it("ignores players on another level or out of reach", () => {
     const f = make();
     expect(f.collect(new Map([["up", { x: 0, y: 4, z: 0 }], ["far", { x: 5, y: 0, z: 0 }]]))).toEqual([]);
