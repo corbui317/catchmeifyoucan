@@ -10,6 +10,8 @@ export interface InputFrame {
   jump: boolean;
   dive: boolean;
   slide: boolean;
+  /** Use the held item: left mouse button or right bumper. */
+  use: boolean;
   quickChat: boolean;
   /** -1 previous, 0 none, 1 next. */
   spectateCycle: -1 | 0 | 1;
@@ -24,6 +26,7 @@ export const EMPTY_FRAME: InputFrame = {
   jump: false,
   dive: false,
   slide: false,
+  use: false,
   quickChat: false,
   spectateCycle: 0,
 };

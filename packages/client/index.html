@@ -24,6 +24,11 @@
       #stamina { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#4cd964 var(--p, 100%), #e5352b 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
       #powerup { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#ffd23f var(--p, 100%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
       #powericon { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: none; pointer-events: none; text-align: center; line-height: 44px; font: bold 13px sans-serif; color: #fff; text-shadow: 0 1px 3px #000; }
+      #itemslot { position: fixed; right: 16px; bottom: 16px; width: 64px; height: 64px; box-sizing: border-box; border: 4px solid #fff; border-radius: 14px; background: #0007; display: none; pointer-events: none; text-align: center; line-height: 56px; font-size: 30px; text-shadow: 0 2px 4px #000; }
+      #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; pointer-events: none; }
+      #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 3px #000; }
+      #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+      #crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
       #padrings { position: fixed; inset: 0; pointer-events: none; }
       .padring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; display: none; background: conic-gradient(#ffd23f var(--p, 0%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
       #lobby { position: fixed; top: 8px; right: 8px; background: #fffd; padding: 10px; border-radius: 8px; font: 14px sans-serif; min-width: 200px; display: none; }
@@ -54,6 +59,8 @@
     <div id="padrings"></div>
     <div id="powerup"></div>
     <div id="powericon"></div>
+    <div id="itemslot"></div>
+    <div id="crosshair"></div>
     <div id="panel"></div>
     <div id="lobby"></div>
     <div id="volume"></div>

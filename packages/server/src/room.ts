@@ -180,6 +180,7 @@ export class GameRoom extends Room<GameState> {
       p.stamina = TUNING.staminaMax;
       p.powerUp = "";
       p.powerUpLeft = 0;
+      p.item = "";
     });
     this.state.pads.clear();
     for (const pad of this.round.pickups.pads) this.state.pads.push(new PadState());
@@ -191,6 +192,9 @@ export class GameRoom extends Room<GameState> {
       if (e.type === "caught") {
         const p = this.state.players.get(e.runnerId);
         if (p) p.caught = true;
+      } else if (e.type === "shot") {
+        // Everyone hears it and can draw the tracer; the server has already applied the stun.
+        this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
         this.awardScores();
@@ -223,6 +227,7 @@ export class GameRoom extends Room<GameState> {
       const power = r.powerUps.get(id);
       p.powerUp = power?.type ?? "";
       p.powerUpLeft = power?.left ?? 0;
+      p.item = r.items.get(id) ?? "";
     }
     r.pickups.pads.forEach((pad, i) => {
       const out = this.state.pads[i];
@@ -244,8 +249,9 @@ export class GameRoom extends Room<GameState> {
     const round = this.round;
     const inRound = round && round.phase !== "ended";
     if (round && inRound) {
-      const lagMs = chaserViewLagMs(this.rtt.get(round.chaserId) ?? 0, waited.get(round.chaserId) ?? 0);
-      const events = round.step(inputs, lagMs);
+      // How far behind real time each player's screen is, to judge their shots (and the chaser's catches) as they saw them.
+      const lags = new Map([...inputs.keys()].map((id) => [id, chaserViewLagMs(this.rtt.get(id) ?? 0, waited.get(id) ?? 0)]));
+      const events = round.step(inputs, lags.get(round.chaserId) ?? chaserViewLagMs(this.rtt.get(round.chaserId) ?? 0), lags);
       this.applyEvents(events);
     }
     this.state.players.forEach((p, id) => {
