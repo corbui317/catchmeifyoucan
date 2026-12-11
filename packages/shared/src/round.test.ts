@@ -60,6 +60,23 @@ describe("head start", () => {
 });
 
 describe("catching", () => {
+  it("works mid-slide in both directions (runner sliding into chaser, chaser sliding into runner)", () => {
+    for (const slider of ["r1", "c"]) {
+      const r = newRound(30, ["r1"]);
+      skipHeadStart(r);
+      const c = r.states.get("c")!;
+      Object.assign(r.states.get("r1")!, { x: c.x + 3, y: c.y, z: c.z, faceX: slider === "r1" ? -1 : 1, faceZ: 0 });
+      Object.assign(c, { faceX: 1, faceZ: 0 });
+      const mover = slider;
+      const dir = slider === "r1" ? -1 : 1;
+      const events: RoundEvent[] = [];
+      for (let n = 0; n < 15 && !events.length; n++) {
+        events.push(...r.step(inputFor([mover], { moveX: dir, sprint: true, slide: true })));
+      }
+      expect(r.states.get(mover)!.slide).toBe(1);
+      expect(events).toContainEqual({ type: "caught", runnerId: "r1" });
+    }
+  });
   it("a touch produces a caught event and the runner stops moving", () => {
     const r = newRound(30, ["r1", "r2"]);
     skipHeadStart(r);
