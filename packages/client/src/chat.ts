@@ -6,6 +6,8 @@ interface ChatLine {
   color: string;
   text: string;
   spectator: boolean;
+  /** A room announcement (e.g. a dashboard change): the text alone, no sender. */
+  system?: boolean;
 }
 
 const MAX_LINES = 8;
@@ -23,6 +25,13 @@ export function setupChat(room: Room) {
   room.onMessage("chat", (m: ChatLine) => {
     const line = document.createElement("div");
     if (m.spectator) line.className = "spec";
+    if (m.system) {
+      line.className = "sys";
+      line.textContent = m.text;
+      log.append(line);
+      while (log.children.length > MAX_LINES) log.firstChild!.remove();
+      return;
+    }
     const name = document.createElement("b");
     name.style.color = m.color; // nickname in the sender's color
     name.textContent = `${m.nickname}${m.spectator ? " (spectating)" : ""}: `;
