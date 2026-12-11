@@ -92,6 +92,11 @@ export const TUNING = {
   smokeHeight: 4,
   smokeSeconds: 8,
 
+  /** Grapple: how far it reaches, how fast it pulls (units, units/s), and how far below a roof's edge an aim still lands on it. */
+  grappleRange: 25,
+  grappleSpeed: 32,
+  grappleRoofReach: 2,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 

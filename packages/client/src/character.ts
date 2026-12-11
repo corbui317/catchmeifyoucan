@@ -29,6 +29,7 @@ export class CartoonCharacter implements CharacterVisual {
   private lie = 0;
   private readonly pistol = buildPistol();
   private readonly canister = buildCanister();
+  private readonly grappleGun = buildGrappleGun();
 
   constructor(color: string, hat: Hat) {
     const suit = this.mat(new THREE.Color(color));
@@ -73,6 +74,9 @@ export class CartoonCharacter implements CharacterVisual {
     this.canister.position.set(0, -0.3, 0);
     this.canister.visible = false;
     this.armR.add(this.canister);
+    this.grappleGun.position.set(0, -0.28, -0.05);
+    this.grappleGun.visible = false;
+    this.armR.add(this.grappleGun);
     this.tilt.scale.setScalar(MODEL_SCALE);
     this.tilt.position.y = HIPS * MODEL_SCALE;
 
@@ -89,6 +93,7 @@ export class CartoonCharacter implements CharacterVisual {
   setHeldItem(item: string) {
     this.pistol.visible = item === "pistol";
     this.canister.visible = item === "smoke";
+    this.grappleGun.visible = item === "grapple";
   }
 
   /** `dt` smooths the knock-down so the fall isn't a snap. */
@@ -177,6 +182,23 @@ export function buildPistol(): THREE.Group {
   grip.position.set(0, -0.04, 0.0);
   grip.rotation.x = 0.25;
   g.add(barrel, grip);
+  return g;
+}
+
+/** A small toon grapple launcher: a short tube with a hook at the muzzle, origin at the grip, pointing -z (model units). */
+export function buildGrappleGun(): THREE.Group {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshToonMaterial({ color: 0x3b3f4a, gradientMap: toonGradient() });
+  const brass = new THREE.MeshToonMaterial({ color: 0xffb703, gradientMap: toonGradient() });
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.3, 8), dark);
+  tube.rotation.x = Math.PI / 2;
+  tube.position.set(0, 0.04, -0.12);
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 6, 10, Math.PI * 1.5), brass);
+  hook.position.set(0, 0.04, -0.3);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.08), dark);
+  grip.position.set(0, -0.04, 0.0);
+  grip.rotation.x = 0.25;
+  g.add(tube, hook, grip);
   return g;
 }
 
