@@ -5,8 +5,6 @@ import {
   LobbyPractice,
   isItem,
   powerUpFlags,
-  shotBlockedAt,
-  shotRay,
   lobbySpawn,
   isMapId,
   MAX_PLAYERS,
@@ -40,6 +38,8 @@ import {
   type PlayerInput,
   type PlayerState,
   type RoundEvent,
+  type ItemEvent,
+  type SmokeCloud,
 } from "@catchme/shared";
 import { GameState, PadState, Player, SmokeState } from "./state";
 
@@ -172,7 +172,7 @@ export class GameRoom extends Room<GameState> {
     for (const pad of this.practice.pickups.pads) this.state.pads.push(Object.assign(new PadState(), pad));
   }
 
-  /** Lobby practice: pads and pickups work as in a round, but nothing counts and the pistol only makes a harmless shot. */
+  /** Lobby practice: pads, pickups and items work as in a round, but nothing counts. */
   private stepPractice(inputs: Map<string, PlayerInput>) {
     const bodies = new Map<string, { x: number; y: number; z: number }>();
     this.state.players.forEach((p, id) => bodies.set(id, p));
@@ -185,20 +185,14 @@ export class GameRoom extends Room<GameState> {
       const p = this.state.players.get(t.playerId);
       if (p && !isItem(t.kind)) Object.assign(p, powerUpFlags(t.kind));
     }
-    for (const [id, input] of inputs) {
-      const p = this.state.players.get(id);
-      if (!p || !this.practice.use(id, input.use, "pistol")) continue;
-      const ray = shotRay(p, p, input);
-      const end = Math.min(shotBlockedAt(LOBBY_MAP, ray), TUNING.pistolRange);
-      const to = { x: ray.origin.x + ray.dir.x * end, y: ray.origin.y + ray.dir.y * end, z: ray.origin.z + ray.dir.z * end };
-      this.broadcast("shot", { from: id, a: ray.origin, b: to, hit: "", wasted: true });
-    }
+    for (const e of this.practice.stepItems(inputs, this.state.players)) this.broadcastItem(e);
     this.state.players.forEach((p, id) => {
       const power = this.practice.powerUps.get(id);
       p.powerUp = power?.type ?? "";
       p.powerUpLeft = power?.left ?? 0;
       p.item = this.practice.items.get(id) ?? "";
     });
+    this.syncSmokes(this.practice.smokes);
     this.practice.pickups.pads.forEach((pad, i) => {
       const out = this.state.pads[i];
       if (out) Object.assign(out, pad);
@@ -299,13 +293,8 @@ export class GameRoom extends Room<GameState> {
       if (e.type === "caught") {
         const p = this.state.players.get(e.runnerId);
         if (p) p.caught = true;
-      } else if (e.type === "shot") {
-        // Everyone hears it and can draw the tracer; the server has already applied the stun.
-        this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
-      } else if (e.type === "smoke") {
-        this.broadcast("smoke", { from: e.throwerId, at: e.at });
-      } else if (e.type === "grapple") {
-        this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
+      } else if (e.type === "shot" || e.type === "smoke" || e.type === "grapple") {
+        this.broadcastItem(e);
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
         this.awardScores();
@@ -314,6 +303,22 @@ export class GameRoom extends Room<GameState> {
     }
     if (this.round) this.syncRound();
     if (ended) this.placeInLobby();
+  }
+
+  /** Tell everyone an item was used, so they hear it and can draw the line; the server has already applied any stun or pull. */
+  private broadcastItem(e: ItemEvent) {
+    if (e.type === "shot") this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
+    else if (e.type === "smoke") this.broadcast("smoke", { from: e.throwerId, at: e.at });
+    else this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
+  }
+
+  /** Mirror smoke clouds (the round's or the lobby's) into the synced state. */
+  private syncSmokes(clouds: readonly SmokeCloud[]) {
+    while (this.state.smokes.length > clouds.length) this.state.smokes.pop();
+    clouds.forEach((c, i) => {
+      const out = this.state.smokes[i] ?? this.state.smokes[this.state.smokes.push(new SmokeState()) - 1]!;
+      Object.assign(out, c);
+    });
   }
 
   /** Add this round's points to each player's running score (persists while the room is open). */
@@ -342,11 +347,7 @@ export class GameRoom extends Room<GameState> {
       p.powerUpLeft = power?.left ?? 0;
       p.item = r.items.get(id) ?? "";
     }
-    while (this.state.smokes.length > r.smokes.length) this.state.smokes.pop();
-    r.smokes.forEach((c, i) => {
-      const out = this.state.smokes[i] ?? this.state.smokes[this.state.smokes.push(new SmokeState()) - 1]!;
-      Object.assign(out, c);
-    });
+    this.syncSmokes(r.smokes);
     r.pickups.pads.forEach((pad, i) => {
       const out = this.state.pads[i];
       if (out) Object.assign(out, pad);

@@ -3,9 +3,9 @@ import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import { powerUpFlags } from "./lobby-practice";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
-import { grappleSeconds, grappleTarget } from "./grapple";
-import { smokeLanding, type SmokeCloud } from "./smoke";
-import { pointAlong, rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
+import type { SmokeCloud } from "./smoke";
+import { rayHitsPlayer, type ShotRay } from "./pistol";
+import { useItem, type ItemEvent } from "./items";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
   type PlayerInput, type PlayerState,
@@ -20,15 +20,7 @@ export type RoundEvent =
   | { type: "caught"; runnerId: string }
   | { type: "removed"; playerId: string }
   | { type: "pickup"; playerId: string; padIndex: number; kind: PickupType }
-  /**
-   * A pistol shot: where it ended, whether it stunned someone (`hitId`) or hit an invulnerable player
-   * (`wasted`). The pistol is spent either way.
-   */
-  | { type: "shot"; shooterId: string; from: Vec3; to: Vec3; hitId?: string; wasted?: boolean }
-  /** A smoke bomb landed: where, thrown by whom. */
-  | { type: "smoke"; throwerId: string; at: Vec3 }
-  /** A grapple fired: where the line ended, and whether it latched (`hit`, which spends the grapple and starts the pull). */
-  | { type: "grapple"; playerId: string; from: Vec3; to: Vec3; hit: boolean }
+  | ItemEvent
   | { type: "ended"; winner: RoundWinner };
 
 interface Pos {
@@ -302,87 +294,49 @@ export class Round {
   }
 
   /**
-   * Fire the pistol for each player who just pressed use while holding one and is able to act (not
-   * caught, not frozen, not knocked down). The shot is checked against where the shooter saw everyone,
-   * `lagMsOf(shooter)` ms ago, as well as where they are now; the nearest target not behind a wall is
-   * stunned, unless invulnerable, in which case the shot is wasted. It is never a catch.
+   * Use items for each player who pressed (or, for smoke, let go of) use while holding one and able to
+   * act (not caught, not frozen, not knocked down). A shot is checked against where the shooter saw
+   * everyone, `lagMsOf(shooter)` ms ago, as well as where they are now; the nearest target not behind a
+   * wall is stunned, unless invulnerable, in which case the shot is wasted. It is never a catch.
    */
   private stepShots(inputs: Map<string, PlayerInput>, events: RoundEvent[], lagMsOf: (id: string) => number) {
+    const world = {
+      map: this.map,
+      nearestHit: (shooterId: string, ray: ShotRay) => this.nearestHit(shooterId, ray, lagTicksFor(lagMsOf(shooterId))),
+      isInvulnerable: (id: string) => this.isInvulnerable(id),
+    };
     for (const [id, input] of inputs) {
       const wasHeld = this.useHeld.has(id);
       if (input.use) this.useHeld.add(id);
       else this.useHeld.delete(id);
       const me = this.states.get(id);
       if (!me) continue;
-      const item = this.items.get(id);
       const able = !this.caught.has(id) && me.stun <= 1e-9 && !(this.phase === "headstart" && id === this.chaserId);
-      if (item === "smoke") {
-        // Hold shows the arc; letting go throws.
-        if (wasHeld && !input.use && able) {
-          this.items.delete(id);
-          const at = smokeLanding(this.map, me, me, input);
-          this.smokes.push({ ...at, left: TUNING.smokeSeconds });
-          events.push({ type: "smoke", throwerId: id, at });
-        }
-        continue;
-      }
-      if (!input.use || wasHeld || !item || !able) continue;
-      if (item === "grapple") {
-        this.fireGrapple(id, me, input, events);
-        continue;
-      }
-      this.items.delete(id);
-      const ray = shotRay(me, me, input);
-      const lag = lagTicksFor(lagMsOf(id));
-      let hitId: string | undefined;
-      let hitAt = Infinity;
-      for (const other of this.inPlay) {
-        if (other === id) continue;
-        const now = this.states.get(other)!;
-        const past = this.history.at(other, lag);
-        const d = Math.min(rayHitsPlayer(ray, now) ?? Infinity, past ? (rayHitsPlayer(ray, past) ?? Infinity) : Infinity);
-        if (d < hitAt) {
-          hitAt = d;
-          hitId = other;
-        }
-      }
-      const wall = shotBlockedAt(this.map, ray);
-      if (hitAt > wall) hitId = undefined;
-      const end = Math.min(hitId ? hitAt : Infinity, wall, TUNING.pistolRange);
-      const to = { x: ray.origin.x + ray.dir.x * end, y: ray.origin.y + ray.dir.y * end, z: ray.origin.z + ray.dir.z * end };
-      if (hitId && this.isInvulnerable(hitId)) {
-        events.push({ type: "shot", shooterId: id, from: ray.origin, to, wasted: true });
-      } else {
-        if (hitId) this.knockDown(hitId);
-        events.push({ type: "shot", shooterId: id, from: ray.origin, to, ...(hitId ? { hitId } : {}) });
-      }
+      const use = useItem(world, id, me, this.items.get(id), input, wasHeld, able);
+      if (use.spent) this.items.delete(id);
+      if (use.stunId) this.knockDown(use.stunId);
+      if (use.cloud) this.smokes.push(use.cloud);
+      if (use.event) events.push(use.event);
     }
+  }
+
+  /** The nearest player in play (not the shooter) the ray enters, now or where the shooter saw them `lag` ticks ago. */
+  private nearestHit(shooterId: string, ray: ShotRay, lag: number): { id: string; t: number } | undefined {
+    let best: { id: string; t: number } | undefined;
+    for (const other of this.inPlay) {
+      if (other === shooterId) continue;
+      const now = this.states.get(other)!;
+      const past = this.history.at(other, lag);
+      const t = Math.min(rayHitsPlayer(ray, now) ?? Infinity, past ? (rayHitsPlayer(ray, past) ?? Infinity) : Infinity);
+      if (t < (best?.t ?? Infinity)) best = { id: other, t };
+    }
+    return best;
   }
 
   /** Count the clouds down and drop the ones that have run out. */
   private stepSmokes() {
     for (const c of this.smokes) c.left -= TICK_DT;
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i]!.left <= 1e-9) this.smokes.splice(i, 1);
-  }
-
-  /**
-   * Fire the grapple along the shooter's crosshair. It can't be used while climbing. A miss keeps the
-   * item; a hit spends it and starts the pull (ending any dive or slide).
-   */
-  private fireGrapple(id: string, me: PlayerState, input: PlayerInput, events: RoundEvent[]) {
-    if (me.climb > 0 || me.grapple > 1e-9) return;
-    const ray = shotRay(me, me, input);
-    const target = grappleTarget(this.map, ray);
-    if (!target) {
-      events.push({ type: "grapple", playerId: id, from: ray.origin, to: pointAlong(ray, TUNING.grappleRange), hit: false });
-      return;
-    }
-    this.items.delete(id);
-    Object.assign(me, {
-      grapple: grappleSeconds(me, target.land), grappleX: target.land.x, grappleY: target.land.y, grappleZ: target.land.z,
-      dive: 0, diveTimer: 0, slide: 0, slideTimer: 0, slideBlend: 0, vy: 0,
-    });
-    events.push({ type: "grapple", playerId: id, from: ray.origin, to: target.hit, hit: true });
   }
 
   /** Knock a player down for the pistol stun time. A climber is knocked off the ladder on the next sim step. */

@@ -592,4 +592,17 @@ describe("lobby practice props", () => {
     expect(room.state.pads.length).toBe(padSites(MAP_1).length);
     expect([...room.state.players.values()].every((p) => p.powerUp === "" && p.item === "")).toBe(true);
   });
+
+  it("lets a lobby player throw a smoke bomb and everyone sees the cloud", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const heard: unknown[] = [];
+    clients[1]!.onMessage("smoke", (m) => heard.push(m));
+    const id = clients[0]!.sessionId;
+    (room as unknown as { practice: { items: Map<string, string> } }).practice.items.set(id, "smoke");
+    clients[0]!.send("input", { seq: 1, use: true });
+    clients[0]!.send("input", { seq: 2, use: false });
+    await until(() => room.state.smokes.length === 1);
+    expect(room.state.players.get(id)!.item).toBe("");
+    await until(() => heard.length === 1);
+  });
 });
