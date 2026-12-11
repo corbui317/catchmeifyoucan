@@ -54,16 +54,18 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   await host.click("#go");
   await expect(host.locator("#count")).toHaveText("1");
 
-  await expect(host.locator("#map option")).toHaveText([/Map 1/, /Map 2/]);
-  await host.selectOption("#map", "map2");
-  await expect(host.locator("#map")).toHaveValue("map2");
+  // Map choice lives on the dashboard window (opened by F near the console); show it directly here.
+  await host.evaluate(() => (document.getElementById("dashboard")!.style.display = "block"));
+  await expect(host.locator("#dashmap option")).toHaveText([/Map 1/, /Map 2/]);
+  await host.selectOption("#dashmap", "map2");
+  await expect(host.locator("#dashmap")).toHaveValue("map2");
 
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
   await guest.goto(host.url());
   await guest.fill("#nick", "Guest");
   await guest.click("#go");
-  await expect(guest.locator("#mapname")).toContainText("Map 2");
+  await expect(guest.locator("#settings")).toContainText("Map 2");
 
   await host.click("#start");
   for (const page of [host, guest]) {

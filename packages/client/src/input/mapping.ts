@@ -53,6 +53,7 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
     slide: k("KeyC") === 1,
     use: s.useDown === true,
     quickChat: k("KeyV") === 1,
+    interact: k("KeyF") === 1,
     spectateCycle: (k("KeyX") - k("KeyZ")) as -1 | 0 | 1,
   };
 }
@@ -60,7 +61,7 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
 /**
  * Standard-mapping gamepad (Xbox and PlayStation pads both report this layout in browsers):
  * left stick move, right stick look, south button (A / Cross) jump, east (B / Circle) dive,
- * left stick click or L3 sprint, right stick click (R3) slide, right bumper (also next spectate target) use item, Y / Triangle quick-chat, bumpers cycle spectate.
+ * left stick click or L3 sprint, right stick click (R3) slide, right bumper (also next spectate target) use item, Y / Triangle quick-chat (or the lobby dashboard when standing at it), bumpers cycle spectate.
  * `dt` is the time since the last read, used to turn stick deflection into a look delta.
  */
 export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
@@ -80,6 +81,7 @@ export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
     slide: btn(11),
     use: btn(5),
     quickChat: btn(3),
+    interact: btn(3),
     spectateCycle: btn(5) ? 1 : btn(4) ? -1 : 0,
   };
 }
@@ -98,6 +100,7 @@ export function mergeFrames(frames: readonly Partial<InputFrame>[]): InputFrame 
     out.slide ||= f.slide ?? false;
     out.use ||= f.use ?? false;
     out.quickChat ||= f.quickChat ?? false;
+    out.interact ||= f.interact ?? false;
     if (f.spectateCycle) out.spectateCycle = f.spectateCycle;
   }
   const len = Math.hypot(out.moveX, out.moveZ);

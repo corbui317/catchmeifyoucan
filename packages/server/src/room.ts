@@ -17,6 +17,12 @@ import {
   chatTextFromMessage,
   chaserViewLagMs,
   clampRoundSeconds,
+  PICKUP_NAMES,
+  PICKUP_TYPES,
+  oddsToWeights,
+  parseOddsMessage,
+  setOdd,
+  type OddsPercents,
   createPlayerState,
   pickChaser,
   runnerSpawn,
@@ -53,16 +59,31 @@ export class GameRoom extends Room<GameState> {
     // Reachable only by room id (the share link), never listed.
     this.setPrivate(true);
     this.onMessage("setRoundLength", (client, seconds: unknown) => {
-      if (client.sessionId === this.state.hostId) this.state.roundSeconds = clampRoundSeconds(seconds);
+      if (client.sessionId !== this.state.hostId) return;
+      const value = clampRoundSeconds(seconds);
+      if (value === this.state.roundSeconds) return;
+      this.state.roundSeconds = value;
+      this.announce(client, `set the round length to ${value}s`);
     });
     this.onMessage("setMap", (client, id: unknown) => {
-      if (client.sessionId === this.state.hostId) this.setMap(id);
+      if (client.sessionId === this.state.hostId && this.setMap(id)) this.announce(client, `chose ${this.map.name}`);
     });
     this.onMessage("setPowerups", (client, on: unknown) => {
       const phase = this.state.phase;
-      if (client.sessionId === this.state.hostId && (phase === "lobby" || phase === "ended") && typeof on === "boolean") {
+      if (client.sessionId === this.state.hostId && (phase === "lobby" || phase === "ended") && typeof on === "boolean" && on !== this.state.powerups) {
         this.state.powerups = on;
+        this.announce(client, `turned power-ups and items ${on ? "on" : "off"}`);
       }
+    });
+    this.onMessage("setOdds", (client, message: unknown) => {
+      const phase = this.state.phase;
+      const change = parseOddsMessage(message);
+      if (client.sessionId !== this.state.hostId || !change || (phase !== "lobby" && phase !== "ended")) return;
+      const before = this.oddsPercents();
+      const after = setOdd(before, change.type, change.percent);
+      if (PICKUP_TYPES.every((t) => after[t] === before[t])) return;
+      PICKUP_TYPES.forEach((t, i) => (this.state.odds[i] = after[t]));
+      this.announce(client, `set ${PICKUP_NAMES[change.type].toLowerCase()} to ${after[change.type]}%`);
     });
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
@@ -140,11 +161,23 @@ export class GameRoom extends Room<GameState> {
    * Host picks the map, lobby screens only. The round length resets to the map's default (the host
    * can adjust it afterwards) and everyone stays in the lobby room.
    */
-  private setMap(id: unknown) {
+  private setMap(id: unknown): boolean {
     const phase = this.state.phase;
-    if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return;
+    if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return false;
     this.state.mapId = id;
     this.state.roundSeconds = clampRoundSeconds(this.map.defaultRoundSeconds);
+    return true;
+  }
+
+  /** The room's pickup odds as a percentage per type. */
+  private oddsPercents(): OddsPercents {
+    return Object.fromEntries(PICKUP_TYPES.map((t, i) => [t, this.state.odds[i] ?? 0])) as OddsPercents;
+  }
+
+  /** Tell everyone in chat what the host changed on the dashboard, e.g. "Dana set pistol to 30%". */
+  private announce(client: Client, what: string) {
+    const nickname = this.state.players.get(client.sessionId)?.nickname ?? "Host";
+    this.broadcast("chat", { from: "", nickname: "", color: "#ffffff", text: `${nickname} ${what}`, spectator: false, system: true });
   }
 
   /** Spectators: caught runners and mid-round joiners. */
@@ -178,7 +211,7 @@ export class GameRoom extends Room<GameState> {
     if (ids.length < MIN_PLAYERS) return;
     // Random first chaser, then everyone takes a turn before anyone repeats.
     const chaserId = pickChaser(ids, this.chased);
-    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds, powerups: this.state.powerups });
+    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds, powerups: this.state.powerups, odds: oddsToWeights(this.oddsPercents()) });
     this.state.chaserId = chaserId;
     this.state.winner = "";
     this.state.phase = this.round.phase;

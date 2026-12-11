@@ -35,6 +35,15 @@
       #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
       #lobby li { margin: 3px 0; }
       #lobby .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+      #dashboard { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fffe; padding: 16px 20px; border-radius: 8px; font: 15px sans-serif; width: 340px; display: none; }
+      #dashboard h2 { margin: 0 0 8px; display: flex; justify-content: space-between; }
+      #dashboard h3 { margin: 12px 0 4px; font-size: 15px; }
+      #dashboard label { display: block; margin: 6px 0; }
+      #dashboard input[type=range] { width: 130px; vertical-align: middle; }
+      #dashboard output { display: inline-block; width: 44px; text-align: right; }
+      #dashnote { font-size: 13px; color: #444; }
+      #interact { position: fixed; bottom: 22%; left: 50%; transform: translateX(-50%); color: #fff; font: bold 20px sans-serif; text-shadow: 0 2px 6px #000; pointer-events: none; display: none; }
+      #chatlog .sys { color: #ffe9a8; }
       #volume { position: fixed; bottom: 8px; left: 8px; background: #fffd; padding: 6px 10px; border-radius: 8px; font: 13px sans-serif; }
       #volume label { display: block; }
       #chat { position: fixed; left: 8px; bottom: 8px; width: 340px; font: 14px sans-serif; color: #fff; }
@@ -63,6 +72,8 @@
     <div id="crosshair"></div>
     <div id="panel"></div>
     <div id="lobby"></div>
+    <div id="dashboard"></div>
+    <div id="interact"></div>
     <div id="volume"></div>
     <div id="chat"><div id="chatlog"></div><input id="chatinput" type="text" maxlength="200" placeholder="Message (Enter to send, Esc to cancel)" /></div>
     <div id="wheel"></div>

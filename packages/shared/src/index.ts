@@ -12,3 +12,4 @@ export * from "./pistol";
 export * from "./ladder";
 export * from "./smoke";
 export * from "./grapple";
+export * from "./odds";
