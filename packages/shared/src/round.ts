@@ -100,6 +100,11 @@ export interface RoundOptions {
 }
 
 /** A power-up a player holds: its type and the seconds it has left. */
+/** The sim flags a power-up switches on (all others off, since a player holds one at a time). */
+function effectsOf(kind: PowerUpType | undefined) {
+  return { doubleJump: kind === "doubleJump" ? 1 : 0, glide: kind === "glide" ? 1 : 0, invulnerable: kind === "invulnerable" ? 1 : 0 };
+}
+
 export interface ActivePowerUp {
   type: PowerUpType;
   left: number;
@@ -149,6 +154,14 @@ export class Round {
     return [...this.runners].filter((id) => !this.caught.has(id));
   }
 
+  /**
+   * Whether a player is invulnerable right now. A runner who is can't be caught (or hit by a pistol);
+   * a chaser who is can't be stunned by one. The pistol rules should ask this.
+   */
+  isInvulnerable(id: string): boolean {
+    return (this.states.get(id)?.invulnerable ?? 0) > 0;
+  }
+
   has(id: string): boolean {
     return this.states.has(id);
   }
@@ -181,7 +194,7 @@ export class Round {
     }
 
     const chaser = this.states.get(this.chaserId)!;
-    const hits = detectCatches(chaser, this.runnerPositions(this.alive), this.history, lagTicksFor(chaserLagMs));
+    const hits = detectCatches(chaser, this.runnerPositions(this.alive.filter((id) => !this.isInvulnerable(id))), this.history, lagTicksFor(chaserLagMs));
     this.elapsed += TICK_DT;
     for (const id of hits) {
       this.caught.add(id);
@@ -254,7 +267,7 @@ export class Round {
     for (const [id, st] of this.states) if (!this.caught.has(id)) bodies.set(id, st);
     for (const taken of this.pickups.collect(bodies)) {
       this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
-      this.states.get(taken.playerId)!.doubleJump = taken.kind === "doubleJump" ? 1 : 0;
+      Object.assign(this.states.get(taken.playerId)!, effectsOf(taken.kind));
       events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, power: taken.kind });
     }
   }
@@ -263,7 +276,7 @@ export class Round {
   private clearPowerUp(id: string) {
     this.powerUps.delete(id);
     const st = this.states.get(id);
-    if (st) st.doubleJump = 0;
+    if (st) Object.assign(st, effectsOf(undefined));
   }
 
   private runnerPositions(ids: string[]): Map<string, PlayerState> {
