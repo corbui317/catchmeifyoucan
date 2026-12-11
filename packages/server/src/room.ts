@@ -3,6 +3,7 @@ import {
   getMap,
   LOBBY_MAP,
   LobbyPractice,
+  isItem,
   powerUpFlags,
   shotBlockedAt,
   shotRay,
@@ -160,7 +161,7 @@ export class GameRoom extends Room<GameState> {
     }
     for (const t of taken) {
       const p = this.state.players.get(t.playerId);
-      if (p && !(t.kind === "pistol")) Object.assign(p, powerUpFlags(t.kind as "doubleJump" | "glide" | "invulnerable"));
+      if (p && !isItem(t.kind)) Object.assign(p, powerUpFlags(t.kind));
     }
     for (const [id, input] of inputs) {
       const p = this.state.players.get(id);

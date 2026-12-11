@@ -1,6 +1,7 @@
 import { TICK_DT, TUNING } from "./config";
 import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
+import { powerUpFlags } from "./lobby-practice";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
 import { rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
@@ -103,12 +104,6 @@ export interface RoundOptions {
   odds?: PickupOdds;
   /** Random source for pad rolls (tests pass a fixed one). */
   rng?: () => number;
-}
-
-/** A power-up a player holds: its type and the seconds it has left. */
-/** The sim flags a power-up switches on (all others off, since a player holds one at a time). */
-function effectsOf(kind: PowerUpType | undefined) {
-  return { doubleJump: kind === "doubleJump" ? 1 : 0, glide: kind === "glide" ? 1 : 0, invulnerable: kind === "invulnerable" ? 1 : 0 };
 }
 
 export interface ActivePowerUp {
@@ -290,7 +285,7 @@ export class Round {
       if (isItem(taken.kind)) this.items.set(taken.playerId, taken.kind);
       else {
         this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
-        Object.assign(this.states.get(taken.playerId)!, effectsOf(taken.kind));
+        Object.assign(this.states.get(taken.playerId)!, powerUpFlags(taken.kind));
       }
       events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, kind: taken.kind });
     }
@@ -359,7 +354,7 @@ export class Round {
   private clearPowerUp(id: string) {
     this.powerUps.delete(id);
     const st = this.states.get(id);
-    if (st) Object.assign(st, effectsOf(undefined));
+    if (st) Object.assign(st, powerUpFlags(undefined));
   }
 
   private runnerPositions(ids: string[]): Map<string, PlayerState> {
