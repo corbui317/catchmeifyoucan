@@ -56,9 +56,9 @@ describe("audio director pads", () => {
   it("chirps when a pad is taken and rings when it fills again, but not for the first look at it", () => {
     const { engine, calls } = fakeEngine();
     const director = new AudioDirector(engine);
-    const me: AudioPlayer = { pos: { x: 0, y: 0, z: 0 }, role: "runner", caught: false, dive: 0 };
+    const me: AudioPlayer = { pos: { x: 0, y: 0, z: 0 }, role: "runner", caught: false, dive: 0, slide: 0 };
     const frame = (full: boolean) =>
-      director.update({ map: MAP_1, now: 0, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, players: new Map([["me", me]]), pads: [{ x: 3, y: 0, z: 0, full }] });
+      director.update({ map: MAP_1, now: 0, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, mySlide: 0, players: new Map([["me", me]]), pads: [{ x: 3, y: 0, z: 0, full }] });
     frame(true);
     expect(calls).toEqual([]);
     frame(false);
