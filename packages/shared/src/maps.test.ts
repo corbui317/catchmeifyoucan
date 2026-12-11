@@ -119,3 +119,36 @@ describe("pushOutOfMapCover", () => {
     }
   });
 });
+
+describe("Map 1 corridors at the bigger body", () => {
+  type Seg = { ax: number; az: number; bx: number; bz: number; half: number };
+  const segs: Seg[] = MAP_1.walls.map((w) => {
+    const dx = Math.cos(w.angle) * w.halfLength;
+    const dz = Math.sin(w.angle) * w.halfLength;
+    return { ax: w.x - dx, az: w.z - dz, bx: w.x + dx, bz: w.z + dz, half: w.halfThickness };
+  });
+  const samples = (s: Seg) => Array.from({ length: 41 }, (_, i) => ({ x: s.ax + ((s.bx - s.ax) * i) / 40, z: s.az + ((s.bz - s.az) * i) / 40 }));
+  const gap = (a: Seg, b: Seg) => {
+    let d = Infinity;
+    for (const p of samples(a)) for (const q of samples(b)) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z));
+    return d - a.half - b.half;
+  };
+
+  it("leaves every gap between walls either closed or wide enough for the body", () => {
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j < segs.length; j++) {
+        const g = gap(segs[i]!, segs[j]!);
+        expect(g <= 0.01 || g >= 2 * PLAYER_RADIUS, `walls ${i} and ${j} leave a ${g.toFixed(2)} gap`).toBe(true);
+      }
+    }
+  });
+
+  it("leaves every wall far enough from the border for the body to pass", () => {
+    const innerBorder = MAP_1.border!.innerRadius;
+    for (const [i, s] of segs.entries()) {
+      const farthest = Math.max(...samples(s).map((p) => Math.hypot(p.x, p.z))) + s.half;
+      const g = innerBorder - farthest;
+      expect(g <= 0.01 || g >= 2 * PLAYER_RADIUS, `wall ${i} leaves a ${g.toFixed(2)} gap to the border`).toBe(true);
+    }
+  });
+});
