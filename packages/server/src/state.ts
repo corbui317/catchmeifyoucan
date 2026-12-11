@@ -21,9 +21,13 @@ export class Player extends Schema {
   doubleJump = 0;
   airJumpUsed = 0;
   jumpHeld = 0;
+  /** Seconds left knocked down by a pistol hit. */
+  stun = 0;
   /** Active power-up type ("" for none) and seconds left on it. */
   powerUp = "";
   powerUpLeft = 0;
+  /** What the item slot holds ("" for empty). */
+  item = "";
   /** Last input seq the server applied, for client reconciliation. */
   lastSeq = 0;
   nickname = "Player";
@@ -44,8 +48,8 @@ defineTypes(Player, {
   dive: "number", diveTimer: "number", diveCooldown: "number",
   slide: "number", slideTimer: "number", slideBlend: "number", slideCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
-  doubleJump: "number", airJumpUsed: "number", jumpHeld: "number",
-  powerUp: "string", powerUpLeft: "number",
+  doubleJump: "number", airJumpUsed: "number", jumpHeld: "number", stun: "number",
+  powerUp: "string", powerUpLeft: "number", item: "string",
   lastSeq: "number",
   nickname: "string",
   color: "string",

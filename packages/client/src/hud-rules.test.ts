@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -96,5 +96,22 @@ describe("power-up HUD", () => {
     expect(padCountdown({ full: true, refillLeft: 0 })).toEqual({ visible: false, fraction: 1 });
     expect(padCountdown({ full: false, refillLeft: 30 })).toEqual({ visible: true, fraction: 0 });
     expect(padCountdown({ full: false, refillLeft: 7.5 })).toEqual({ visible: true, fraction: 0.75 });
+  });
+  it("shows the item slot to movers in a round, empty or full, and hides it once caught", () => {
+    expect(itemSlot("runner", "running", false, "")).toEqual({ visible: true, item: "" });
+    expect(itemSlot("chaser", "headstart", false, "pistol")).toEqual({ visible: true, item: "pistol" });
+    expect(itemSlot("runner", "running", true, "pistol").visible).toBe(false);
+    expect(itemSlot("spectator", "running", false, "").visible).toBe(false);
+    expect(itemSlot("runner", "lobby", false, "").visible).toBe(false);
+    expect(itemSlot("runner", "ended", false, "").visible).toBe(false);
+  });
+  it("shows the crosshair only while holding an aimed item", () => {
+    expect(showCrosshair("runner", "running", false, "pistol")).toBe(true);
+    expect(showCrosshair("chaser", "running", false, "pistol")).toBe(true);
+    expect(showCrosshair("runner", "running", false, "")).toBe(false);
+    expect(showCrosshair("runner", "running", false, "somethingElse")).toBe(false);
+    expect(showCrosshair("runner", "running", true, "pistol")).toBe(false);
+    expect(showCrosshair("spectator", "running", false, "pistol")).toBe(false);
+    expect(showCrosshair("runner", "ended", false, "pistol")).toBe(false);
   });
 });

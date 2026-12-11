@@ -35,6 +35,22 @@ export function powerUpRing(
   return { visible: type !== "" && total > 0 && showStamina(role, phase) && !caught, fraction, type };
 }
 
+/** Short icon text for each item, shown in the item slot. */
+export const ITEM_LABELS: Record<string, string> = { pistol: "🔫" };
+
+/** Items that are aimed with the camera crosshair. */
+const AIMED_ITEMS: ReadonlySet<string> = new Set(["pistol"]);
+
+/** The item slot, bottom-right: shown to its owner in play, empty or full. Caught runners lose their item, so it hides. */
+export function itemSlot(role: string, phase: string, caught: boolean, item: string): { visible: boolean; item: string } {
+  return { visible: showStamina(role, phase) && !caught, item };
+}
+
+/** The center crosshair: only while holding something that is aimed, and only for a player in play. */
+export function showCrosshair(role: string, phase: string, caught: boolean, item: string): boolean {
+  return showStamina(role, phase) && !caught && AIMED_ITEMS.has(item);
+}
+
 /** An empty pad's countdown ring: filled share rises from 0 to 1 over the refill time. */
 export function padCountdown(pad: { full: boolean; refillLeft: number }): { visible: boolean; fraction: number } {
   if (pad.full) return { visible: false, fraction: 1 };
@@ -49,7 +65,7 @@ export function showCharacter(role: string, phase: string): boolean {
 /** The corner hint: how to capture the mouse until it is captured, then the controls. */
 export function controlsHint(mouseCaptured: boolean): string {
   return mouseCaptured
-    ? "WASD move, Shift sprint, Space jump, E dive, C slide"
+    ? "WASD move, Shift sprint, Space jump, E dive, C slide, click use item"
     : "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPowerUp,
+  MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPickup,
 } from "./index";
 
 describe("pad sites", () => {
@@ -43,8 +43,8 @@ describe("pad sites", () => {
 
 describe("rolling a pickup", () => {
   it("picks by weight and treats a 0 weight as absent", () => {
-    expect(rollPowerUp({ doubleJump: 1 }, () => 0.99)).toBe("doubleJump");
-    expect(rollPowerUp({ doubleJump: 0 }, () => 0.5)).toBeUndefined();
+    expect(rollPickup({ doubleJump: 1 }, () => 0.99)).toBe("doubleJump");
+    expect(rollPickup({ doubleJump: 0 }, () => 0.5)).toBeUndefined();
   });
 });
 

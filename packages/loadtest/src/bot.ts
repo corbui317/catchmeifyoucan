@@ -95,5 +95,5 @@ export function botInput(mem: BotMemory, view: BotView): PlayerInput {
       mem.jumpCooldown = 45;
     }
   }
-  return { seq: mem.seq, moveX, moveZ, sprint, jump, dive, slide: false };
+  return { seq: mem.seq, moveX, moveZ, sprint, jump, dive, slide: false, use: false, aimX: 0, aimY: 0, aimZ: 0 };
 }

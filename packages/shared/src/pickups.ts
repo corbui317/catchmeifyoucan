@@ -3,28 +3,38 @@ import {
   groundHeight, groundHeightUnderBody, pushOutOfMapCover, pushOutOfWall, type MapDef,
 } from "./map";
 
-/** Everything a pad can hold. Power-ups apply on touch and time out. */
+/** Power-ups apply on touch and time out. */
 export const POWER_UP_TYPES = ["doubleJump"] as const;
 export type PowerUpType = (typeof POWER_UP_TYPES)[number];
 
+/** Items go into the one item slot and are used when the player chooses. */
+export const ITEM_TYPES = ["pistol"] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
+
+/** Everything a pad can hold. */
+export const PICKUP_TYPES = [...POWER_UP_TYPES, ...ITEM_TYPES] as const;
+export type PickupType = (typeof PICKUP_TYPES)[number];
+
+export const isItem = (kind: string): kind is ItemType => (ITEM_TYPES as readonly string[]).includes(kind);
+
 /** Relative chance of each pickup when a pad fills. A missing or 0 weight means it never rolls. */
-export type PickupOdds = Partial<Record<PowerUpType, number>>;
-export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1 };
+export type PickupOdds = Partial<Record<PickupType, number>>;
+export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1, pistol: 1 };
 
 /** How long each power-up lasts once taken (seconds). */
 export const POWER_UP_SECONDS: Readonly<Record<PowerUpType, number>> = { doubleJump: TUNING.doubleJumpSeconds };
 
 /** Pick a pickup type by weight with `rng` in [0, 1). Undefined when every weight is 0. */
-export function rollPowerUp(odds: PickupOdds, rng: () => number): PowerUpType | undefined {
-  const weights = POWER_UP_TYPES.map((t) => Math.max(0, odds[t] ?? 0));
+export function rollPickup(odds: PickupOdds, rng: () => number): PickupType | undefined {
+  const weights = PICKUP_TYPES.map((t) => Math.max(0, odds[t] ?? 0));
   const total = weights.reduce((a, b) => a + b, 0);
   if (total <= 0) return undefined;
   let r = rng() * total;
   for (let i = 0; i < weights.length; i++) {
     r -= weights[i]!;
-    if (r < 0) return POWER_UP_TYPES[i];
+    if (r < 0) return PICKUP_TYPES[i];
   }
-  return POWER_UP_TYPES[POWER_UP_TYPES.length - 1];
+  return PICKUP_TYPES[PICKUP_TYPES.length - 1];
 }
 
 export interface PadSite {
@@ -88,13 +98,13 @@ export interface Pad extends PadSite {
   /** Seconds until it fills again; 0 while full. */
   refillLeft: number;
   /** What it holds while full. */
-  kind: PowerUpType | "";
+  kind: PickupType | "";
 }
 
 export interface PadTaken {
   playerId: string;
   padIndex: number;
-  kind: PowerUpType;
+  kind: PickupType;
 }
 
 interface Body {
@@ -136,9 +146,10 @@ export class PickupField {
 
   /**
    * Hand each full pad to the nearest player touching it (ties go to whoever comes first in `bodies`)
-   * and empty it. Returns what was taken.
+   * and empty it. `canTake` lets a player refuse a pickup (a full item slot): such a player does not
+   * count as touching, so the pad stays full for someone else. Returns what was taken.
    */
-  collect(bodies: ReadonlyMap<string, Body>): PadTaken[] {
+  collect(bodies: ReadonlyMap<string, Body>, canTake: (playerId: string, kind: PickupType) => boolean = () => true): PadTaken[] {
     const taken: PadTaken[] = [];
     const served = new Set<string>();
     this.pads.forEach((pad, padIndex) => {
@@ -147,7 +158,7 @@ export class PickupField {
       let bestD = Infinity;
       for (const [id, b] of bodies) {
         const d = Math.hypot(b.x - pad.x, b.z - pad.z);
-        if (!served.has(id) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
+        if (!served.has(id) && canTake(id, pad.kind as PickupType) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
           best = id;
           bestD = d;
         }
@@ -163,7 +174,7 @@ export class PickupField {
   }
 
   private fill(pad: Pad) {
-    const kind = rollPowerUp(this.odds, this.rng);
+    const kind = rollPickup(this.odds, this.rng);
     pad.full = kind !== undefined;
     pad.kind = kind ?? "";
     pad.refillLeft = 0;

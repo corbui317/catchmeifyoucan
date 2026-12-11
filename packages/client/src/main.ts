@@ -21,7 +21,9 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { POWER_UP_LABELS, controlsHint, compassIcons, inRound, powerUpRing, showCharacter, showCompass, staminaRing } from "./hud-rules";
+import { ITEM_LABELS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
+import { positionalGain } from "./audio/mix";
+import { ShotTracers } from "./shot-tracers";
 import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
@@ -33,6 +35,8 @@ let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
 const powerBar = document.getElementById("powerup")!;
 const powerIcon = document.getElementById("powericon")!;
+const itemSlotEl = document.getElementById("itemslot")!;
+const crosshairEl = document.getElementById("crosshair")!;
 
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
@@ -87,7 +91,7 @@ addEventListener("resize", () => {
 // --- players ---
 interface Remote {
   character: CharacterVisual;
-  net: { role: string; caught: boolean; dive: number; slide: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; powerUp: string; powerUpLeft: number };
+  net: { role: string; caught: boolean; dive: number; slide: number; faceX: number; faceZ: number; nickname: string; color: string; doubleJump: number; powerUp: string; powerUpLeft: number; item: string; stun: number };
   halo: PowerHalo;
   buffer: SnapshotBuffer;
   /** Last rendered position, to derive speed for animation. */
@@ -96,6 +100,7 @@ interface Remote {
   yaw: number;
 }
 const players = new Map<string, Remote>();
+const aimDir = new THREE.Vector3();
 
 
 // --- networking ---
@@ -153,7 +158,7 @@ async function main() {
     refreshLobby();
   });
 
-  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number }, id: string) => {
+  $(room.state).players.onAdd((p: NetPlayer & LobbyPlayer & { role: string; caught: boolean; doubleJump: number; powerUp: string; powerUpLeft: number; item: string; stun: number }, id: string) => {
     lobbyPlayers.set(id, p);
     refreshLobby();
     const character = createCharacter(p.color, ((HATS as readonly string[]).includes(p.hat) ? p.hat : "none") as Hat);
@@ -200,14 +205,23 @@ async function main() {
     }
     orbit.look(frame.lookDX, frame.lookDY);
     const w = orbit.toWorld(frame.moveX, frame.moveZ);
-    const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive, slide: frame.slide };
+    // The crosshair sits at the screen center, so the camera's forward direction is the aim.
+    camera.getWorldDirection(aimDir);
+    const live = { seq: ++seq, moveX: w.x, moveZ: w.z, sprint: frame.sprint, jump: frame.jump, dive: frame.dive, slide: frame.slide, use: frame.use, aimX: aimDir.x, aimY: aimDir.y, aimZ: aimDir.z };
     // Predict a frozen player standing still, but always send the real input: the server decides
     // when the freeze ends (e.g. the head start), and our view of the phase lags behind it.
-    own.tick(frozen() ? { seq, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false } : live, performance.now());
+    own.tick(frozen() ? { seq, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false, use: false, aimX: 0, aimY: 0, aimZ: 0 } : live, performance.now());
     delayed(() => room.send("input", live));
   }, TICK_DT * 1000);
 
   const dust = new DustView(scene);
+  const tracers = new ShotTracers(scene);
+  // A pistol shot: heard by everyone (quieter the farther away), drawn as a short-lived line.
+  room.onMessage("shot", (s: { from: string; a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number }; hit: string; wasted: boolean }) => {
+    const me = players.get(myId)?.last;
+    audio.pistol(s.from === myId || !me ? 1 : positionalGain(Math.hypot(s.a.x - me.x, s.a.y - me.y, s.a.z - me.z)));
+    tracers.add(s.a, s.b, performance.now() / 1000);
+  });
   const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.
   const pos = new THREE.Vector3();
@@ -261,10 +275,12 @@ async function main() {
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
       r.halo.update(visible && r.net.doubleJump > 0 && !r.net.caught, now / 1000);
-      r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
+      r.character.setHeldItem?.(visible && !r.net.caught ? r.net.item : "");
+      r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, stun: r.net.stun, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
     dust.update(dt);
+    tracers.update(now / 1000);
     const pads = (inRound(phase) ? Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) : []) as PadInfo[];
     padView.update(pads, now / 1000, camera);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
@@ -304,6 +320,15 @@ async function main() {
           powerIcon.textContent = POWER_UP_LABELS[pr.type] ?? "";
         } else powerBar.style.display = powerIcon.style.display = "none";
       } else powerBar.style.display = powerIcon.style.display = "none";
+    }
+    {
+      // Item slot (bottom-right) and the crosshair, for the player's own view only.
+      const mine = myPlayer() as { item?: string } | undefined;
+      const caught = myPlayer()?.caught ?? false;
+      const slot = itemSlot(role, phase, caught, mine?.item ?? "");
+      itemSlotEl.style.display = slot.visible && !watching ? "block" : "none";
+      itemSlotEl.textContent = ITEM_LABELS[slot.item] ?? "";
+      crosshairEl.style.display = showCrosshair(role, phase, caught, mine?.item ?? "") && !watching ? "block" : "none";
     }
     const compassOn = showCompass(role, phase);
     setCompassVisible(compassOn);

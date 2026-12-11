@@ -6,6 +6,7 @@ export class KeyboardMouseSource implements InputSource {
   private keys = new Set<string>();
   private mouseDX = 0;
   private mouseDY = 0;
+  private useDown = false;
   private off: (() => void)[] = [];
 
   constructor(private lockTarget: HTMLElement) {
@@ -20,7 +21,16 @@ export class KeyboardMouseSource implements InputSource {
       if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     });
     on(window, "keyup", (e) => this.keys.delete(e.code));
-    on(window, "blur", () => this.keys.clear());
+    on(window, "blur", () => {
+      this.keys.clear();
+      this.useDown = false;
+    });
+    on(window, "mousedown", (e) => {
+      if (e.button === 0 && document.pointerLockElement === this.lockTarget) this.useDown = true;
+    });
+    on(window, "mouseup", (e) => {
+      if (e.button === 0) this.useDown = false;
+    });
     on(window, "mousemove", (e) => {
       if (document.pointerLockElement !== this.lockTarget) return;
       this.mouseDX += e.movementX;
@@ -34,7 +44,7 @@ export class KeyboardMouseSource implements InputSource {
   }
 
   poll(): InputFrame {
-    const frame = keyboardMouseToFrame({ keys: this.keys, mouseDX: this.mouseDX, mouseDY: this.mouseDY });
+    const frame = keyboardMouseToFrame({ keys: this.keys, mouseDX: this.mouseDX, mouseDY: this.mouseDY, useDown: this.useDown });
     this.mouseDX = 0;
     this.mouseDY = 0;
     return frame;

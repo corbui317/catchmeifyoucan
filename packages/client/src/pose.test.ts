@@ -14,6 +14,10 @@ describe("computePose", () => {
     expect(p.armL).toBeCloseTo(-p.legL);
     expect(p.pitch).toBeGreaterThan(0);
   });
+  it("knocks a pistol-stunned player down, and stands them up when it ends", () => {
+    expect(computePose({ ...base, stun: 1.5, speed: 8 }).lie).toBe(1);
+    expect(computePose({ ...base, stun: 0 }).lie).toBe(0);
+  });
   it("knocks caught players down regardless of other state", () => {
     expect(computePose({ ...base, caught: true, speed: 8, dive: 1 }).lie).toBe(1);
   });
