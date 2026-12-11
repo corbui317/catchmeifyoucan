@@ -117,6 +117,14 @@ export class AudioEngine {
     this.tone(180, t, 0.14, 0.7 * gain, "square", this.sfxGain, 50);
   }
 
+  /** A grapple fired: a spring twang and a rising whoosh as the pull starts. */
+  grapple(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(220, t, 0.18, 0.6 * gain, "sawtooth", this.sfxGain, 660);
+    this.burst(t + 0.05, 0.3, 0.4 * gain, 800, 3000, 0.6);
+  }
+
   /** A pad was taken: a quick rising chirp. */
   pickup(gain = 1) {
     if (!this.ctx || gain < 0.01) return;

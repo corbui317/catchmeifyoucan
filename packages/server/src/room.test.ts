@@ -439,6 +439,24 @@ describe("power-ups and items switch", () => {
     await until(() => room.state.players.get(runnerId)!.caught);
     expect(room.state.players.get(runnerId)!.item).toBe("");
   });
+
+  it("puts a grapple in the item slot and syncs the pull when it fires", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }>; pickups: { pads: Array<{ kind: string }> } } }).round;
+    const pad = padSites(MAP_1)[0]!;
+    round.pickups.pads[0]!.kind = "grapple";
+    Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
+    await until(() => room.state.players.get(runnerId)!.item === "grapple");
+    const st = round.states.get(runnerId)!;
+    const targetX = st.x + 5;
+    Object.assign(st, { grapple: 0.5, grappleX: targetX, grappleY: st.y, grappleZ: st.z });
+    await until(() => room.state.players.get(runnerId)!.grappleX === targetX);
+    expect(room.state.players.get(runnerId)!.grappleX).not.toBe(0);
+    expect(room.state.players.get(runnerId)!.item).toBe("grapple");
+  });
 });
 
 describe("lobby room", () => {
