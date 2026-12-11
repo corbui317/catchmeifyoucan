@@ -251,7 +251,7 @@ async function main() {
       const speed = r.last && dt > 0 ? (look.climb > 0 ? Math.abs(pos.y - r.last.y) : Math.hypot(pos.x - r.last.x, pos.z - r.last.z)) / dt : 0;
       // Dust uses the own player's predicted speed: the rendered one includes easing of server corrections.
       const dustSpeed = look.climb > 0 ? 0 : id === myId ? own.horizontalSpeed() : speed;
-      const airborne = look.climb === 0 && pos.y - surfaceHeight(currentMap, pos.x, pos.z) > 0.15;
+      const airborne = look.climb === 0 && pos.y - surfaceHeight(currentMap, pos.x, pos.z, pos.y) > 0.15;
       if (r.last) {
         r.last.x = pos.x;
         r.last.y = pos.y;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_2, NO_INPUT, PLAYER_RADIUS, Round, TICK_DT, TICK_RATE, TUNING, createPlayerState, distanceToCover, groundHeight, ladderNormal, ladderOnCover,
+  MAP_2, NO_INPUT, PLAYER_RADIUS, Round, TICK_DT, TICK_RATE, TUNING, createPlayerState, coverBounds, distanceToCover, inOpening, groundHeight, ladderNormal, ladderOnCover,
   stepPlayer, surfaceHeight, type CoverDef, type MapDef, type PlayerInput, type PlayerState,
 } from "./index";
 
@@ -141,6 +141,15 @@ describe("catching on a ladder", () => {
 
 describe("Map 2 ladders", () => {
   const ladders = MAP_2.ladders!;
+  it("never stands a ladder across a slide-only opening", () => {
+    for (const l of ladders) {
+      for (const piece of MAP_2.cover!) {
+        const b = coverBounds(piece);
+        if (Math.hypot(b.x - l.x, b.z - l.z) > b.radius + 1) continue;
+        expect(inOpening(piece, groundHeight(MAP_2, b.x, b.z), l.x, l.z), `ladder at ${l.x.toFixed(1)},${l.z.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
   it("has ladders spread over every terrace", () => {
     expect(ladders.length).toBeGreaterThanOrEqual(15);
     for (const [lo, hi] of [[0, 35], [45, 75], [85, 120]] as const) {

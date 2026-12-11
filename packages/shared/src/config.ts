@@ -43,6 +43,8 @@ export const TUNING = {
   slideBlendTime: 0.25,
   /** Seconds after a slide ends before another may start. */
   slideCooldown: 1,
+  /** Longest a slide may run past slideTime to get clear of an opening (seconds). */
+  slideMaxExtension: 1,
 
   /** Seconds the chaser is frozen at the start of a round while runners scatter. */
   headStartSeconds: 5,

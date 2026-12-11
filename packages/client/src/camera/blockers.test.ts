@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAP_1, MAP_2, type CoverDef, type MapDef } from "@catchme/shared";
+import { MAP_1, MAP_2, coverBounds, groundHeight, type CoverDef, type MapDef } from "@catchme/shared";
 import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
 import { clampCameraDistance, type Vec3 } from "./collision";
 
@@ -137,6 +137,29 @@ describe("Map 2 slopes", () => {
   });
   it("blocks a camera pushed horizontally into the rising ground", () => {
     expect(g.hit({ x: 38, y: 1.2, z: 0 }, unit(1, 0, 0), 10, R)).not.toBeNull();
+  });
+});
+
+describe("pieces with openings", () => {
+  const gap = { center: 0, halfWidth: 1.25, clearance: 1 };
+  const wall = { x: 10, z: 0, angle: Math.PI / 2, halfLength: 5, halfThickness: 0.5, height: 3, openings: [gap] };
+
+  it("keeps the camera out of the wall even straight through an opening", () => {
+    const d = clampCameraDistance({ x: 0, y: 0.5, z: 0 }, unit(1, 0, 0), 20, [wallBlocker(wall, 0)], R);
+    expect(d).toBeLessThan(10);
+  });
+  it("stops the camera at every opening on both maps", () => {
+    for (const map of [MAP_1, MAP_2]) {
+      const blockers = mapBlockers(map);
+      const pieces = [...map.walls, ...(map.cover ?? [])].filter((p) => p.openings?.length);
+      expect(pieces.length).toBeGreaterThan(0);
+      for (const p of pieces) {
+        const at = "kind" in p ? coverBounds(p) : p;
+        const dir = unit(at.x, 0, at.z); // from the centre of the arena out through the piece
+        const d = clampCameraDistance({ x: 0, y: groundHeight(map, at.x, at.z) + 0.5, z: 0 }, dir, Math.hypot(at.x, at.z) + 5, blockers, R);
+        expect(d, `${"kind" in p ? p.kind : "wall"} at ${at.x.toFixed(0)},${at.z.toFixed(0)}`).toBeLessThan(Math.hypot(at.x, at.z) + 5 - 0.5);
+      }
+    }
   });
 });
 
