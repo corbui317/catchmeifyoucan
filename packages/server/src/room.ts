@@ -67,7 +67,8 @@ export class GameRoom extends Room<GameState> {
     // Reachable only by room id (the share link), never listed.
     this.setPrivate(true);
     this.onMessage("setRoundLength", (client, seconds: unknown) => {
-      if (client.sessionId !== this.state.hostId) return;
+      const phase = this.state.phase;
+      if (client.sessionId !== this.state.hostId || (phase !== "lobby" && phase !== "ended")) return;
       const value = clampRoundSeconds(seconds);
       if (value === this.state.roundSeconds) return;
       this.state.roundSeconds = value;

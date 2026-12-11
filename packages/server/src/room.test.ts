@@ -531,6 +531,27 @@ describe("lobby dashboard odds", () => {
     expect([...room.state.odds]).toEqual(before);
   });
 
+  it("names every pickup type in its announcement, items included", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const lines: string[] = [];
+    clients[1]!.onMessage("chat", (m: { text: string }) => lines.push(m.text));
+    clients[0]!.send("setOdds", { type: "grapple", percent: 30 });
+    clients[0]!.send("setOdds", { type: "smoke", percent: 30 });
+    await until(() => lines.length >= 2);
+    expect(lines).toEqual(["P0 set grapple to 30%", "P0 set smoke bomb to 30%"]);
+    expect(room.state.odds[PICKUP_TYPES.indexOf("smoke")]).toBe(30);
+  });
+
+  it("keeps the round length during a round", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const before = room.state.roundSeconds;
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    clients[0]!.send("setRoundLength", before === 90 ? 120 : 90);
+    await room.waitForNextMessage();
+    expect(room.state.roundSeconds).toBe(before);
+  });
+
   it("pads roll with the room's odds, and 0% removes a type", async () => {
     const { room, clients } = await roundRoom(2, 5);
     clients[0]!.send("setOdds", { type: "pistol", percent: 100 });

@@ -50,4 +50,4 @@ export function parseOddsMessage(m: unknown): { type: PickupType; percent: numbe
 }
 
 /** Display name of each pickup type, shared by the dashboard and the chat announcements. */
-export const PICKUP_NAMES: Record<PickupType, string> = { doubleJump: "Double jump", glide: "Glide", invulnerable: "Invulnerability", pistol: "Pistol" };
+export const PICKUP_NAMES: Record<PickupType, string> = { doubleJump: "Double jump", glide: "Glide", invulnerable: "Invulnerability", pistol: "Pistol", grapple: "Grapple", smoke: "Smoke bomb" };
