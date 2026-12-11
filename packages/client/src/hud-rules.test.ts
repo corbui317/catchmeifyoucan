@@ -86,7 +86,8 @@ describe("power-up HUD", () => {
     expect(powerUpRing("runner", "running", false, "", 0).visible).toBe(false);
     expect(powerUpRing("runner", "running", true, "doubleJump", 5).visible).toBe(false);
     expect(powerUpRing("spectator", "running", false, "doubleJump", 5).visible).toBe(false);
-    expect(powerUpRing("runner", "ended", false, "doubleJump", 5).visible).toBe(false);
+    // The lobby room and end screen have practice pickups, so the HUD shows there.
+    expect(powerUpRing("runner", "ended", false, "doubleJump", 5).visible).toBe(true);
     expect(powerUpRing("runner", "running", false, "doubleJump", 99).fraction).toBe(1);
   });
   it("has an icon label for every power-up type", () => {
@@ -102,8 +103,8 @@ describe("power-up HUD", () => {
     expect(itemSlot("chaser", "headstart", false, "pistol")).toEqual({ visible: true, item: "pistol" });
     expect(itemSlot("runner", "running", true, "pistol").visible).toBe(false);
     expect(itemSlot("spectator", "running", false, "").visible).toBe(false);
-    expect(itemSlot("runner", "lobby", false, "").visible).toBe(false);
-    expect(itemSlot("runner", "ended", false, "").visible).toBe(false);
+    expect(itemSlot("runner", "lobby", false, "").visible).toBe(true);
+    expect(itemSlot("runner", "ended", false, "").visible).toBe(true);
   });
   it("shows the crosshair only while holding an aimed item", () => {
     expect(showCrosshair("runner", "running", false, "pistol")).toBe(true);
@@ -112,6 +113,6 @@ describe("power-up HUD", () => {
     expect(showCrosshair("runner", "running", false, "somethingElse")).toBe(false);
     expect(showCrosshair("runner", "running", true, "pistol")).toBe(false);
     expect(showCrosshair("spectator", "running", false, "pistol")).toBe(false);
-    expect(showCrosshair("runner", "ended", false, "pistol")).toBe(false);
+    expect(showCrosshair("runner", "ended", false, "pistol")).toBe(true);
   });
 });

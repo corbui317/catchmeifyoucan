@@ -183,6 +183,8 @@ export interface MapDef {
   chaserSpawn: SpawnPoint;
   /** Where pickup pads go: rings of evenly spread pads, nudged off obstacles (see padSites). Omit for no pads. */
   padPlan?: PadRing[];
+  /** Pads at exact spots (plan view), added before the plan's. For small hand-built rooms like the lobby. */
+  padSpots?: PlanPoint[];
 }
 
 /** `count` pads spread evenly around a circle of `radius`, the first at angle `offset`. */
@@ -735,17 +737,42 @@ export const MAP_2: MapDef = buildTerracedBowlMap();
  * The lobby room: a small flat round room, about 20 units across, where everyone stands whenever no
  * round is running. Not a playable round map, so it is not in MAPS.
  */
+const lobbyRings: RingDef[] = [{ innerRadius: 0, outerRadius: 10, y: 0 }];
+
+/** A practice block standing across the room's edge at `polar` radians, `long` units long. */
+function lobbyBlock(polar: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
+  return {
+    kind: "block", x: Math.cos(polar) * 7.8, z: Math.sin(polar) * 7.8, angle: polar + Math.PI / 2,
+    halfX: 2.2, halfZ: 0.6, cornerRadius: 0.4, height: 2.5, walkableTop: true, ...extra,
+  };
+}
+
+/** Practice props: a block with a slide-only opening, a block with a ladder, and one cycling pad between them. */
+const lobbyCover: CoverDef[] = [
+  lobbyBlock(Math.PI / 4, { openings: [{ center: 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] }),
+  lobbyBlock((3 * Math.PI) / 4),
+];
+
+/**
+ * The lobby room: a small flat round room, about 20 units across, where everyone stands whenever no
+ * round is running. Not a playable round map, so it is not in MAPS. Along the near wall it holds
+ * practice props that follow the same rules as the maps: a slide opening, a ladder to a roof, and a
+ * pad that cycles through every pickup type.
+ */
 export const LOBBY_MAP: MapDef = {
   id: "lobby",
   name: "Lobby",
   defaultRoundSeconds: 0,
-  rings: [{ innerRadius: 0, outerRadius: 10, y: 0 }],
+  rings: lobbyRings,
   ramps: [],
   walls: [],
+  cover: lobbyCover,
+  ladders: [ladderOnCover({ rings: lobbyRings, ramps: [] }, lobbyCover[1]!, Math.PI + (3 * Math.PI) / 4, 1.4)],
   outerRadius: 10,
   border: { innerRadius: 10, thickness: 0.6, height: 1.2 },
   runnerSpawnRadius: 6,
   chaserSpawn: { x: 0, z: 0 },
+  padSpots: [{ x: 0, z: 7.5 }],
 };
 
 /** Where player `index` of `count` stands in the lobby room. */

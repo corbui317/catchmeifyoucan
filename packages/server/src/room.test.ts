@@ -461,3 +461,23 @@ describe("lobby room", () => {
     room.state.players.forEach((p) => expect(p.caught).toBe(false));
   });
 });
+
+describe("lobby practice props", () => {
+  it("shows one cycling pad in the lobby; touching it gives its pickup, and starting a round clears it", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    expect(room.state.pads.length).toBe(1);
+    expect(room.state.pads[0]!.kind).toBe(PICKUP_TYPES[0]);
+    const id = clients[0]!.sessionId;
+    const pad = padSites(LOBBY_MAP)[0]!;
+    Object.assign(room.state.players.get(id)!, { x: pad.x, y: pad.y, z: pad.z });
+    await until(() => room.state.players.get(id)!.powerUp !== "");
+    const me = room.state.players.get(id)!;
+    expect(me.powerUp).toBe(PICKUP_TYPES[0]);
+    expect(me[me.powerUp as "doubleJump"]).toBe(1);
+    expect(room.state.pads[0]!.full).toBe(false);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.pads.length).toBe(padSites(MAP_1).length);
+    expect([...room.state.players.values()].every((p) => p.powerUp === "" && p.item === "")).toBe(true);
+  });
+});
