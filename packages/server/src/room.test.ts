@@ -451,8 +451,10 @@ describe("power-ups and items switch", () => {
     Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
     await until(() => room.state.players.get(runnerId)!.item === "grapple");
     const st = round.states.get(runnerId)!;
-    Object.assign(st, { grapple: 0.5, grappleX: st.x + 5, grappleY: st.y, grappleZ: st.z });
-    await until(() => room.state.players.get(runnerId)!.grapple > 0 || room.state.players.get(runnerId)!.grappleX !== 0);
+    const targetX = st.x + 5;
+    Object.assign(st, { grapple: 0.5, grappleX: targetX, grappleY: st.y, grappleZ: st.z });
+    await until(() => room.state.players.get(runnerId)!.grappleX === targetX);
+    expect(room.state.players.get(runnerId)!.grappleX).not.toBe(0);
     expect(room.state.players.get(runnerId)!.item).toBe("grapple");
   });
 });

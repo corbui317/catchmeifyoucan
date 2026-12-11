@@ -3,7 +3,7 @@ import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
 import { grappleSeconds, grappleTarget } from "./grapple";
-import { rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
+import { pointAlong, rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
   type PlayerInput, type PlayerState,
@@ -355,8 +355,7 @@ export class Round {
     const ray = shotRay(me, me, input);
     const target = grappleTarget(this.map, ray);
     if (!target) {
-      const to = { x: ray.origin.x + ray.dir.x * TUNING.grappleRange, y: ray.origin.y + ray.dir.y * TUNING.grappleRange, z: ray.origin.z + ray.dir.z * TUNING.grappleRange };
-      events.push({ type: "grapple", playerId: id, from: ray.origin, to, hit: false });
+      events.push({ type: "grapple", playerId: id, from: ray.origin, to: pointAlong(ray, TUNING.grappleRange), hit: false });
       return;
     }
     this.items.delete(id);

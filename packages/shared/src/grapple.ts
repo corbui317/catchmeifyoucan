@@ -1,6 +1,6 @@
 import { TUNING } from "./config";
 import { groundHeight, surfaceHeight, type MapDef } from "./map";
-import { firstSolid, type ShotRay, type Vec3 } from "./pistol";
+import { firstSolid, pointAlong, type ShotRay, type Vec3 } from "./pistol";
 import { PLAYER_RADIUS } from "./sim";
 
 /** Where a grapple latched and where it pulls the shooter's feet to. */
@@ -27,7 +27,7 @@ function roofFits(map: MapDef, x: number, z: number, top: number): boolean {
 export function grappleTarget(map: MapDef, ray: ShotRay, range: number = TUNING.grappleRange): GrappleHit | undefined {
   const found = firstSolid(map, ray, range);
   if (!found || found.kind !== "piece" || found.t > range) return undefined;
-  const e = { x: ray.origin.x + ray.dir.x * found.clearT, y: ray.origin.y + ray.dir.y * found.clearT, z: ray.origin.z + ray.dir.z * found.clearT };
+  const e = pointAlong(ray, found.clearT);
   const hlen = Math.hypot(ray.dir.x, ray.dir.z);
   const hx = hlen > 1e-6 ? ray.dir.x / hlen : 0;
   const hz = hlen > 1e-6 ? ray.dir.z / hlen : 0;

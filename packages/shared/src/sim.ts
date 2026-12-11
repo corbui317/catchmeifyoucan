@@ -428,9 +428,10 @@ function stepGrapple(s: PlayerState, dt: number): PlayerState {
   s.vy = 0;
   s.jumpHeld = 0;
   s.airJumpUsed = 0;
-  if (Math.hypot(dx, dz) > 1e-6) {
-    s.faceX = dx / Math.hypot(dx, dz);
-    s.faceZ = dz / Math.hypot(dx, dz);
+  const horiz = Math.hypot(dx, dz);
+  if (horiz > 1e-6) {
+    s.faceX = dx / horiz;
+    s.faceZ = dz / horiz;
   }
   if (dist <= step + EPS) {
     s.x = s.grappleX;

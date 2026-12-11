@@ -14,6 +14,11 @@ export interface ShotRay {
   dir: Vec3;
 }
 
+/** The point `t` units along a ray. */
+export function pointAlong(ray: ShotRay, t: number): Vec3 {
+  return { x: ray.origin.x + ray.dir.x * t, y: ray.origin.y + ray.dir.y * t, z: ray.origin.z + ray.dir.z * t };
+}
+
 /**
  * The ray of a shot by a player standing at `feet` facing (`faceX`, `faceZ`). It starts at the camera
  * pivot above the feet, which the crosshair ray passes through, and follows the input's aim; with no
@@ -82,7 +87,7 @@ function solidKindAt(map: MapDef, p: Vec3): SolidKind | undefined {
  * (refined by bisection) the last clear distance before it. Undefined if clear up to `range`.
  */
 export function firstSolid(map: MapDef, ray: ShotRay, range: number = TUNING.pistolRange, step = 0.4): { t: number; kind: SolidKind; clearT: number } | undefined {
-  const at = (t: number): Vec3 => ({ x: ray.origin.x + ray.dir.x * t, y: ray.origin.y + ray.dir.y * t, z: ray.origin.z + ray.dir.z * t });
+  const at = (t: number) => pointAlong(ray, t);
   for (let t = 0; t <= range + 1e-9; t += step) {
     const kind = solidKindAt(map, at(t));
     if (!kind) continue;
