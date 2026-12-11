@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -76,5 +76,25 @@ describe("stamina ring", () => {
     expect(staminaRing("runner", "running", false, 0.25)).toEqual({ visible: true, fraction: 0.25 });
     expect(staminaRing("chaser", "headstart", false, 0)).toEqual({ visible: true, fraction: 0 });
     expect(staminaRing("runner", "running", false, -1).fraction).toBe(0);
+  });
+});
+
+describe("power-up HUD", () => {
+  it("shows the active power-up with the share of its time left, to a player in play only", () => {
+    const ring = powerUpRing("runner", "running", false, "doubleJump", 2.5);
+    expect(ring).toEqual({ visible: true, fraction: 0.25, type: "doubleJump" });
+    expect(powerUpRing("runner", "running", false, "", 0).visible).toBe(false);
+    expect(powerUpRing("runner", "running", true, "doubleJump", 5).visible).toBe(false);
+    expect(powerUpRing("spectator", "running", false, "doubleJump", 5).visible).toBe(false);
+    expect(powerUpRing("runner", "ended", false, "doubleJump", 5).visible).toBe(false);
+    expect(powerUpRing("runner", "running", false, "doubleJump", 99).fraction).toBe(1);
+  });
+  it("has an icon label for every power-up type", () => {
+    expect(POWER_UP_LABELS.doubleJump).toBeTruthy();
+  });
+  it("a pad's countdown ring fills as it nears refill, and only shows while empty", () => {
+    expect(padCountdown({ full: true, refillLeft: 0 })).toEqual({ visible: false, fraction: 1 });
+    expect(padCountdown({ full: false, refillLeft: 30 })).toEqual({ visible: true, fraction: 0 });
+    expect(padCountdown({ full: false, refillLeft: 7.5 })).toEqual({ visible: true, fraction: 0.75 });
   });
 });

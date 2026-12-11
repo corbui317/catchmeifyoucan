@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_1, NO_INPUT, type MapDef, PositionHistory, Round, TICK_RATE, TUNING, chaserViewLagMs, detectCatches, lagTicksFor, touching,
+  MAP_1, NO_INPUT, type MapDef, padSites, type RoundOptions, PositionHistory, Round, TICK_RATE, TUNING, chaserViewLagMs, detectCatches, lagTicksFor, touching,
   SCORING, scoreRound, type PlayerInput, type RoundEvent,
 } from "./index";
 
@@ -241,5 +241,121 @@ describe("disconnects and scoring", () => {
     const r = oneCaught(["r1"]);
     expect(r.winner).toBe("chaser");
     expect(scoreRound(r.outcome()).get("c")).toBe(SCORING.chaserPerCatch + SCORING.chaserCatchAllBonus);
+  });
+});
+
+describe("pickup pads", () => {
+  const pad = padSites(MAP_1)[0]!;
+  const onPad = (r: Round, id: string, p = pad) => Object.assign(r.states.get(id)!, { x: p.x, y: p.y, z: p.z, vy: 0 });
+  const padRound = (runners = ["r1", "r2"], extra: Partial<RoundOptions> = {}) =>
+    new Round({ chaserId: "c", runnerIds: runners, seconds: 300, rng: () => 0.5, ...extra });
+
+  it("starts with every pad full, rolled from the room's odds", () => {
+    const r = padRound();
+    expect(r.pickups.pads).toHaveLength(padSites(MAP_1).length);
+    expect(r.pickups.pads.every((p) => p.full && p.kind === "doubleJump")).toBe(true);
+  });
+
+  it("gives a double jump on touch, even during the head start, and shows it in the player's state", () => {
+    const r = padRound();
+    onPad(r, "r1");
+    const events = r.step(NONE);
+    expect(r.phase).toBe("headstart");
+    expect(events).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, power: "doubleJump" });
+    expect(r.states.get("r1")!.doubleJump).toBe(1);
+    expect(r.powerUps.get("r1")).toEqual({ type: "doubleJump", left: TUNING.doubleJumpSeconds });
+    expect(r.pickups.pads[0]!.full).toBe(false);
+  });
+
+  it("lets the chaser take pickups too", () => {
+    const r = padRound();
+    onPad(r, "c");
+    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "c", padIndex: 0, power: "doubleJump" });
+    expect(r.states.get("c")!.doubleJump).toBe(1);
+  });
+
+  it("resolves simultaneous touches to one winner", () => {
+    const r = padRound();
+    onPad(r, "r1", { ...pad, x: pad.x + 1 });
+    onPad(r, "r2", { ...pad, x: pad.x + 0.2 });
+    const picks = r.step(NONE).filter((e) => e.type === "pickup");
+    expect(picks).toEqual([{ type: "pickup", playerId: "r2", padIndex: 0, power: "doubleJump" }]);
+    expect(r.states.get("r1")!.doubleJump).toBe(0);
+  });
+
+  it("lasts about 10 s, then wears off", () => {
+    const r = padRound();
+    onPad(r, "r1");
+    r.step(NONE);
+    Object.assign(r.states.get("r1")!, { x: 0, z: -14 });
+    run(r, TUNING.doubleJumpSeconds * TICK_RATE - 2);
+    expect(r.states.get("r1")!.doubleJump).toBe(1);
+    run(r, 2);
+    expect(r.states.get("r1")!.doubleJump).toBe(0);
+    expect(r.powerUps.has("r1")).toBe(false);
+  });
+
+  it("a new pickup replaces the active one and restarts the timer", () => {
+    const r = padRound();
+    onPad(r, "r1");
+    r.step(NONE);
+    run(r, 5 * TICK_RATE);
+    const other = padSites(MAP_1)[1]!;
+    onPad(r, "r1", other);
+    r.step(NONE);
+    expect(r.powerUps.get("r1")!.left).toBe(TUNING.doubleJumpSeconds);
+    expect(r.states.get("r1")!.doubleJump).toBe(1);
+  });
+
+  it("refills a taken pad 30 s later", () => {
+    const r = padRound();
+    onPad(r, "r1");
+    r.step(NONE);
+    Object.assign(r.states.get("r1")!, { x: 0, z: -14 });
+    run(r, TUNING.padRefillSeconds * TICK_RATE - 2);
+    expect(r.pickups.pads[0]!.full).toBe(false);
+    run(r, 2);
+    expect(r.pickups.pads[0]!.full).toBe(true);
+  });
+
+  it("takes a caught runner's power-up away", () => {
+    const r = padRound(["r1", "r2"]);
+    onPad(r, "r1");
+    r.step(NONE);
+    skipHeadStart(r);
+    const c = r.states.get("c")!;
+    Object.assign(r.states.get("r1")!, { x: c.x + 1, y: c.y, z: c.z });
+    run(r, 1);
+    expect(r.caught.has("r1")).toBe(true);
+    expect(r.powerUps.has("r1")).toBe(false);
+    expect(r.states.get("r1")!.doubleJump).toBe(0);
+  });
+
+  it("does not let a caught runner take a pickup", () => {
+    const r = padRound(["r1", "r2"]);
+    skipHeadStart(r);
+    const c = r.states.get("c")!;
+    Object.assign(r.states.get("r1")!, { x: c.x + 1, y: c.y, z: c.z });
+    run(r, 1);
+    onPad(r, "r1");
+    expect(r.step(NONE).filter((e) => e.type === "pickup")).toEqual([]);
+  });
+
+  it("clears pickups and refills every pad when the round ends", () => {
+    const r = padRound(["r1"]);
+    onPad(r, "r1");
+    r.step(NONE);
+    r.removePlayer("c");
+    expect(r.phase).toBe("ended");
+    expect(r.states.get("r1")!.doubleJump).toBe(0);
+    expect(r.powerUps.size).toBe(0);
+    expect(r.pickups.pads.every((p) => p.full)).toBe(true);
+  });
+
+  it("has no pads and no pickups when power-ups are switched off", () => {
+    const r = padRound(["r1"], { powerups: false });
+    expect(r.pickups.pads).toHaveLength(0);
+    onPad(r, "r1");
+    expect(r.step(NONE).filter((e) => e.type === "pickup")).toEqual([]);
   });
 });

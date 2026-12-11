@@ -95,6 +95,22 @@ export class AudioEngine {
     this.burst(t, 0.12, 0.5 * gain, 1200, 300, 0.7);
   }
 
+  /** A pad was taken: a quick rising chirp. */
+  pickup(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(520, t, 0.1, 0.5 * gain, "square", this.sfxGain, 780);
+    this.tone(780, t + 0.09, 0.16, 0.5 * gain, "square", this.sfxGain, 1170);
+  }
+
+  /** A pad filled again: a soft bell. */
+  padRefill(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(660, t, 0.3, 0.3 * gain, "sine", this.sfxGain);
+    this.tone(990, t + 0.05, 0.35, 0.2 * gain, "sine", this.sfxGain);
+  }
+
   /** Low beep for each countdown number; a higher, longer one for "go". */
   countdown(go: boolean) {
     if (!this.ctx) return;

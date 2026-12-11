@@ -21,6 +21,8 @@ export interface AudioFrame {
   /** Own dive state (from prediction, which leads the server). */
   myDive: number;
   players: Map<string, AudioPlayer>;
+  /** Pickup pads, in a fixed order; a change of `full` makes the take or refill sound. Omit when there are none. */
+  pads?: Array<{ x: number; y: number; z: number; full: boolean }>;
 }
 
 interface Track {
@@ -35,6 +37,7 @@ export class AudioDirector {
   private lastCount = 0;
   private lastPhase = "";
   private nextBeat = 0;
+  private padsFull: boolean[] = [];
 
   constructor(private engine: AudioEngine) {}
 
@@ -59,6 +62,19 @@ export class AudioDirector {
       t.dive = dive;
       t.caught = p.caught;
     }
+
+    // Pads: a chirp when one is taken, a bell when it fills again, quieter the farther away it is.
+    const pads = f.pads ?? [];
+    pads.forEach((pad, i) => {
+      const was = this.padsFull[i];
+      if (was !== undefined && was !== pad.full && me) {
+        const g = positionalGain(Math.hypot(pad.x - me.pos.x, pad.y - me.pos.y, pad.z - me.pos.z));
+        if (pad.full) this.engine.padRefill(g);
+        else this.engine.pickup(g);
+      }
+      this.padsFull[i] = pad.full;
+    });
+    this.padsFull.length = pads.length;
 
     // Countdown beeps during the head start, a higher one when the round begins.
     const count = f.phase === "headstart" ? Math.ceil(f.headstartLeft) : 0;

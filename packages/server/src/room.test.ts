@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { MAP_1, MAP_2, MAPS, groundHeight, type MapDef } from "@catchme/shared";
+import { MAP_1, MAP_2, MAPS, groundHeight, padSites, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -363,5 +363,57 @@ describe("scoreboard and rotation", () => {
       await timeOut(room);
     }
     expect(new Set(seen).size).toBe(3);
+  });
+});
+
+describe("power-ups and items switch", () => {
+  it("defaults to on, and a round then has pads", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    expect(room.state.powerups).toBe(true);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.pads.length).toBe(padSites(MAP_1).length);
+    expect([...room.state.pads].every((p) => p.full && p.kind === "doubleJump")).toBe(true);
+  });
+
+  it("only the host can switch it, and off means a round with no pads", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    clients[1]!.send("setPowerups", false);
+    await room.waitForNextMessage();
+    expect(room.state.powerups).toBe(true);
+    clients[0]!.send("setPowerups", false);
+    await until(() => !room.state.powerups);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.pads.length).toBe(0);
+  });
+
+  it("can't be switched once a round has started", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    clients[0]!.send("setPowerups", false);
+    await room.waitForNextMessage();
+    expect(room.state.powerups).toBe(true);
+  });
+
+  it("gives a touched pad's power-up to the player in the synced state, and takes it away when caught", async () => {
+    const { room, clients } = await roundRoom(2, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    const pad = padSites(MAP_1)[0]!;
+    Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
+    await until(() => room.state.players.get(runnerId)!.powerUp === "doubleJump");
+    expect(room.state.players.get(runnerId)!.doubleJump).toBe(1);
+    expect(room.state.players.get(runnerId)!.powerUpLeft).toBeGreaterThan(0);
+    expect(room.state.pads[0]!.full).toBe(false);
+    await until(() => room.state.phase === "running");
+    const c = round.states.get(room.state.chaserId)!;
+    Object.assign(round.states.get(runnerId)!, { x: c.x + 1, y: c.y, z: c.z });
+    await until(() => room.state.players.get(runnerId)!.caught);
+    expect(room.state.players.get(runnerId)!.powerUp).toBe("");
+    expect(room.state.players.get(runnerId)!.doubleJump).toBe(0);
   });
 });

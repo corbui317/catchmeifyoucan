@@ -1,4 +1,4 @@
-import { Schema, MapSchema, defineTypes } from "@colyseus/schema";
+import { Schema, MapSchema, ArraySchema, defineTypes } from "@colyseus/schema";
 import { DEFAULT_MAP_ID, DEFAULT_ROUND_SECONDS } from "@catchme/shared";
 
 export class Player extends Schema {
@@ -14,6 +14,12 @@ export class Player extends Schema {
   faceX = 0;
   faceZ = -1;
   speedMul = 1;
+  doubleJump = 0;
+  airJumpUsed = 0;
+  jumpHeld = 0;
+  /** Active power-up type ("" for none) and seconds left on it. */
+  powerUp = "";
+  powerUpLeft = 0;
   /** Last input seq the server applied, for client reconciliation. */
   lastSeq = 0;
   nickname = "Player";
@@ -33,6 +39,8 @@ defineTypes(Player, {
   stamina: "number", sprintRest: "number",
   dive: "number", diveTimer: "number", diveCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
+  doubleJump: "number", airJumpUsed: "number", jumpHeld: "number",
+  powerUp: "string", powerUpLeft: "number",
   lastSeq: "number",
   nickname: "string",
   color: "string",
@@ -42,6 +50,17 @@ defineTypes(Player, {
   score: "number",
   lastRoundScore: "number",
 });
+
+/** A pickup pad: where it is, whether it holds something, what, and seconds until it refills. */
+export class PadState extends Schema {
+  x = 0;
+  y = 0;
+  z = 0;
+  full = false;
+  refillLeft = 0;
+  kind = "";
+}
+defineTypes(PadState, { x: "number", y: "number", z: "number", full: "boolean", refillLeft: "number", kind: "string" });
 
 export class GameState extends Schema {
   players = new MapSchema<Player>();
@@ -60,6 +79,10 @@ export class GameState extends Schema {
   winner = "";
   /** Rounds finished in this room; 0 until the first scoreboard. */
   roundsPlayed = 0;
+  /** Host switch "Power-ups and items": off means a round has no pads. */
+  powerups = true;
+  /** This round's pickup pads; empty outside a round or when power-ups are off. */
+  pads = new ArraySchema<PadState>();
 }
 defineTypes(GameState, {
   players: { map: Player },
@@ -72,4 +95,6 @@ defineTypes(GameState, {
   timeLeft: "number",
   winner: "string",
   roundsPlayed: "number",
+  powerups: "boolean",
+  pads: [PadState],
 });
