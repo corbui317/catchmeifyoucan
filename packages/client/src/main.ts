@@ -21,7 +21,7 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { POWER_UP_LABELS, controlsHint, compassIcons, inRound, powerUpRing, showCharacter, showCompass, staminaRing } from "./hud-rules";
+import { POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, powerUpRing, showCharacter, showCompass, staminaRing } from "./hud-rules";
 import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
@@ -32,7 +32,6 @@ const threatEl = document.getElementById("threat")!;
 let threatShown = 0;
 const staminaBar = document.getElementById("stamina")!;
 const powerBar = document.getElementById("powerup")!;
-const POWER_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e };
 const powerIcon = document.getElementById("powericon")!;
 
 // Browsers only allow audio after a user gesture.
@@ -262,7 +261,7 @@ async function main() {
       r.character.root.position.copy(pos);
       r.character.setChaser(r.net.role === "chaser" && !r.net.caught);
       const kind = r.net.invulnerable > 0 ? "invulnerable" : r.net.glide > 0 ? "glide" : "doubleJump";
-      r.halo.update(visible && r.net.powerUp !== "" && !r.net.caught, now / 1000, POWER_COLORS[kind]);
+      r.halo.update(visible && r.net.powerUp !== "" && !r.net.caught, now / 1000, POWER_UP_COLORS[kind]);
       r.character.applyPose(computePose({ speed, airborne, dive: look.dive, slide: look.slide, caught: r.net.caught, phase: r.phase }), r.yaw, dt);
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
