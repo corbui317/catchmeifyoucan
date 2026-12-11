@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { advancePhase, computePose } from "./pose";
 
-const base = { speed: 0, airborne: false, dive: 0, caught: false, phase: 1 };
+const base = { speed: 0, airborne: false, dive: 0, slide: 0, caught: false, phase: 1 };
 
 describe("computePose", () => {
   it("stands still without swinging", () => {
@@ -16,6 +16,12 @@ describe("computePose", () => {
   });
   it("knocks caught players down regardless of other state", () => {
     expect(computePose({ ...base, caught: true, speed: 8, dive: 1 }).lie).toBe(1);
+  });
+  it("leans back low with legs forward for a slide", () => {
+    const p = computePose({ ...base, slide: 1, speed: 9 });
+    expect(p.pitch).toBeLessThan(0);
+    expect(p.bob).toBeLessThan(0);
+    expect(p.legL).toBeGreaterThan(1);
   });
   it("pitches the body flat for a dive", () => {
     expect(computePose({ ...base, dive: 1 }).pitch).toBeGreaterThan(1.2);
