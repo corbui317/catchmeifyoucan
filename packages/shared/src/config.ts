@@ -48,6 +48,8 @@ export const TUNING = {
   padRadius: 1.5,
   /** Max height difference (units) between a player's feet and a pad for a touch to count. */
   padTouchHeight: 1.5,
+  /** Nearest to the chaser's spawn a pad may be (units). */
+  padMinChaserDistance: 10,
   /** Seconds before a taken pad fills again. */
   padRefillSeconds: 30,
   /** Seconds the double-jump power-up lasts. */

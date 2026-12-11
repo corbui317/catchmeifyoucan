@@ -33,13 +33,10 @@ export interface PadSite {
   z: number;
 }
 
-/** Nearest the chaser's spawn a pad may be (units). */
-const MIN_PAD_CHASER_DISTANCE = 10;
-
 function padIsClear(map: MapDef, x: number, z: number): boolean {
   const r = TUNING.padRadius;
   if (Math.hypot(x, z) > (map.border?.innerRadius ?? map.outerRadius) - r) return false;
-  if (Math.hypot(x - map.chaserSpawn.x, z - map.chaserSpawn.z) < MIN_PAD_CHASER_DISTANCE) return false;
+  if (Math.hypot(x - map.chaserSpawn.x, z - map.chaserSpawn.z) < TUNING.padMinChaserDistance) return false;
   let p = { x, z };
   for (const w of map.walls) p = pushOutOfWall(w, p.x, p.z, r);
   p = pushOutOfMapCover(map, p.x, p.z, r);
@@ -143,18 +140,20 @@ export class PickupField {
    */
   collect(bodies: ReadonlyMap<string, Body>): PadTaken[] {
     const taken: PadTaken[] = [];
+    const served = new Set<string>();
     this.pads.forEach((pad, padIndex) => {
       if (!pad.full || pad.kind === "") return;
       let best: string | undefined;
       let bestD = Infinity;
       for (const [id, b] of bodies) {
         const d = Math.hypot(b.x - pad.x, b.z - pad.z);
-        if (d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
+        if (!served.has(id) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
           best = id;
           bestD = d;
         }
       }
       if (best === undefined) return;
+      served.add(best);
       taken.push({ playerId: best, padIndex, kind: pad.kind });
       pad.full = false;
       pad.kind = "";
