@@ -245,6 +245,12 @@ async function main() {
     audio.pistol(s.from === myId || !me ? 1 : positionalGain(Math.hypot(s.a.x - me.x, s.a.y - me.y, s.a.z - me.z)));
     tracers.add(s.a, s.b, performance.now() / 1000);
   });
+  // A grapple fired: the same cue for a hit (the rope stays a moment while the pull runs) and a miss (a brief flash).
+  room.onMessage("grapple", (g: { from: string; a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number }; hit: boolean }) => {
+    const me = players.get(myId)?.last;
+    audio.grapple(g.from === myId || !me ? 1 : positionalGain(Math.hypot(g.a.x - me.x, g.a.y - me.y, g.a.z - me.z)));
+    tracers.add(g.a, g.b, performance.now() / 1000, 0x2ec4b6, g.hit ? 0.45 : 0.15);
+  });
   const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.
   const pos = new THREE.Vector3();

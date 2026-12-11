@@ -86,6 +86,11 @@ export const TUNING = {
   /** Height above a player's feet that a shot starts from: the orbit camera's pivot, which the crosshair ray passes through. */
   aimOriginHeight: 1.5 * PLAYER_SCALE,
 
+  /** Grapple: how far it reaches, how fast it pulls (units, units/s), and how far below a roof's edge an aim still lands on it. */
+  grappleRange: 25,
+  grappleSpeed: 32,
+  grappleRoofReach: 2,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 

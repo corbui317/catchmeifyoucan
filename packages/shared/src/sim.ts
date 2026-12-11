@@ -78,6 +78,12 @@ export interface PlayerState {
   jumpHeld: number;
   /** 0 when not on a ladder, else the index of the ladder being climbed plus one. */
   climb: number;
+  /** Seconds left being pulled by a grapple (0 when not). The pull ends on arrival or when this runs out. */
+  grapple: number;
+  /** Where the grapple pulls the feet to. Only meaningful while `grapple` > 0. */
+  grappleX: number;
+  grappleY: number;
+  grappleZ: number;
   /** Seconds until a ladder may be grabbed again. */
   ladderCooldown: number;
 }
@@ -86,6 +92,7 @@ export interface PlayerState {
 export const PLAYER_STATE_KEYS = [
   "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
   "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown", "stun",
+  "grapple", "grappleX", "grappleY", "grappleZ",
 ] as const satisfies readonly (keyof PlayerState)[];
 
 export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false, use: false, aimX: 0, aimY: 0, aimZ: 0 };
@@ -105,6 +112,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     speedMul: 1,
     doubleJump: 0, glide: 0, invulnerable: 0, airJumpUsed: 0, jumpHeld: 0,
     climb: 0, ladderCooldown: 0, stun: 0,
+    grapple: 0, grappleX: 0, grappleY: 0, grappleZ: 0,
     ...init,
   };
 }
@@ -182,6 +190,7 @@ export function stepPlayer(
     s.slide = 0;
     s.slideTimer = 0;
     s.slideBlend = 0;
+    s.grapple = 0;
     if (s.climb > 0) {
       // Knocked off the ladder: pushed a little away from its face, then falls.
       const ladder = map.ladders?.[s.climb - 1];
@@ -195,6 +204,7 @@ export function stepPlayer(
       s.ladderCooldown = T.ladderRegrabSeconds;
     }
   }
+  if (s.grapple > EPS) return stepGrapple(s, dt);
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
   if (s.climb > 0) return stepClimb(s, i, dt, map);
   const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z, s.y) + EPS;
@@ -399,6 +409,38 @@ function stepClimb(s: PlayerState, i: PlayerInput, dt: number, map: MapDef): Pla
     s.climb = 0;
     s.ladderCooldown = T.ladderRegrabSeconds;
     s.y = ladder.baseY;
+  }
+  return s;
+}
+
+/**
+ * One tick of a grapple pull: input is ignored and the feet go straight to the target at grapple speed,
+ * landing there (on a roof, if that is where it was aimed). The pull ends on arrival, or when its time
+ * runs out. Nothing blocks it: the line to the target was checked clear when the grapple fired.
+ */
+function stepGrapple(s: PlayerState, dt: number): PlayerState {
+  const dx = s.grappleX - s.x;
+  const dy = s.grappleY - s.y;
+  const dz = s.grappleZ - s.z;
+  const dist = Math.hypot(dx, dy, dz);
+  const step = TUNING.grappleSpeed * dt;
+  s.grapple = Math.max(0, s.grapple - dt);
+  s.vy = 0;
+  s.jumpHeld = 0;
+  s.airJumpUsed = 0;
+  if (Math.hypot(dx, dz) > 1e-6) {
+    s.faceX = dx / Math.hypot(dx, dz);
+    s.faceZ = dz / Math.hypot(dx, dz);
+  }
+  if (dist <= step + EPS) {
+    s.x = s.grappleX;
+    s.y = s.grappleY;
+    s.z = s.grappleZ;
+    s.grapple = 0;
+  } else {
+    s.x += (dx / dist) * step;
+    s.y += (dy / dist) * step;
+    s.z += (dz / dist) * step;
   }
   return s;
 }
