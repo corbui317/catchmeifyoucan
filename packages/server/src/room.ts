@@ -166,6 +166,10 @@ export class GameRoom extends Room<GameState> {
       p.lastRoundScore = 0;
       p.dive = 0;
       p.diveTimer = 0;
+      p.slide = 0;
+      p.slideTimer = 0;
+      p.slideBlend = 0;
+      p.slideCooldown = 0;
       p.vy = 0;
       p.stamina = TUNING.staminaMax;
     });

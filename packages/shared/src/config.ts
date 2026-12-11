@@ -35,6 +35,12 @@ export const TUNING = {
   /** Seconds after getting up before another dive is allowed. */
   diveCooldown: 0.5,
 
+  /** Slide (out of a sprint): seconds at sprint speed, then seconds easing back to run/sprint speed. */
+  slideTime: 0.7,
+  slideBlendTime: 0.25,
+  /** Seconds after a slide ends before another may start. */
+  slideCooldown: 1,
+
   /** Seconds the chaser is frozen at the start of a round while runners scatter. */
   headStartSeconds: 5,
   /** Extra reach (units) added to touching distance so near misses still count for the chaser. */
