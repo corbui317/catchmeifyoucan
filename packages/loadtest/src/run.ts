@@ -4,15 +4,18 @@
  *   npm run loadtest                       start a local server, run, stop it
  *   npm run loadtest -- --url wss://host   test a remote server (it must expose /health)
  *
+ * Bots chase, flee, sprint, jump, dive, slide through openings, take pickups and use every item.
+ *
  * Options: --url <ws url>  --bots <2-8>  --seconds <30-600 round length>  --map <map id, default map1>
  * Bytes are WebSocket payload bytes counted at the bots (headers and TLS not included).
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Client, type Room } from "colyseus.js";
-import { DEFAULT_MAP_ID, MAX_PLAYERS, MIN_PLAYERS, PLAYER_COLORS, TICK_RATE, clampRoundSeconds } from "@catchme/shared";
-import { botInput, newMemory, type BotMemory, type Seen } from "./bot";
-import { buildReport, formatReport, type ServerSample } from "./report";
+import { DEFAULT_MAP_ID, getMap, MAX_PLAYERS, MIN_PLAYERS, PLAYER_COLORS, TICK_RATE, clampRoundSeconds } from "@catchme/shared";
+import { botInput, newMemory, type BotMemory, type PadSeen, type Seen } from "./bot";
+import { mapSpots } from "./spots";
+import { buildReport, formatReport, sumActions, type ServerSample } from "./report";
 
 function arg(name: string, fallback: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -79,7 +82,7 @@ async function main() {
     }
 
     const host = bots[0]!.room;
-    const state = host.state as { phase: string; winner: string; players: Map<string, Seen> };
+    const state = host.state as { phase: string; winner: string; players: Map<string, Seen>; pads: PadSeen[] };
     // Picking a map resets the round length to that map's default, so set the length after it.
     host.send("setMap", mapId);
     await sleep(200);
@@ -93,6 +96,7 @@ async function main() {
     const samples: ServerSample[] = [before];
     host.send("start");
 
+    const spots = mapSpots(getMap(mapId));
     const seen = (room: Room, id: string) => (room.state as typeof state).players.get(id);
     for (const [i, bot] of bots.entries()) {
       const nextAt = { t: Date.now() };
@@ -102,7 +106,7 @@ async function main() {
         if (me) {
           const others: Seen[] = [];
           players.forEach((p, id) => id !== bot.room.sessionId && others.push(p));
-          bot.room.send("input", botInput(bot.mem, { me, others, random: Math.random }));
+          bot.room.send("input", botInput(bot.mem, { me, others, random: Math.random, pads: [...(bot.room.state as typeof state).pads], spots }));
         }
         nextAt.t += 1000 / TICK_RATE;
         bot.timer = setTimeout(tick, Math.max(0, nextAt.t - Date.now()));
@@ -128,7 +132,7 @@ async function main() {
 
     for (const b of bots) clearTimeout(b.timer);
     console.log(`Round ended: ${state.winner} won.\n`);
-    const report = buildReport({ bots: botCount, samples, bytesToBots, bytesFromBots });
+    const report = buildReport({ bots: botCount, samples, bytesToBots, bytesFromBots, actions: sumActions(bots.map((b) => b.mem.stats)) });
     console.log(formatReport(report));
     if (remoteUrl) console.log("\nNote: CPU and memory cover the whole remote server process, not just this room.");
     await Promise.all(bots.map((b) => b.room.leave().catch(() => {})));

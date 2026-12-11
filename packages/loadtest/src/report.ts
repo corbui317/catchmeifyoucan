@@ -21,6 +21,24 @@ export interface LoadReport {
   serverReceivedBytesPerSec: number;
   /** Average per bot, bytes per second. */
   perBotSentBytesPerSec: number;
+  /** What the bots did with the new moves and items, summed over all bots, if counted. */
+  actions?: BotActions;
+}
+
+export interface BotActions {
+  slides: number;
+  pickups: Record<string, number>;
+  uses: Record<string, number>;
+}
+
+/** Add up per-bot counts. */
+export function sumActions(all: BotActions[]): BotActions {
+  const total: BotActions = { slides: 0, pickups: {}, uses: {} };
+  for (const a of all) {
+    total.slides += a.slides;
+    for (const k of ["pickups", "uses"] as const) for (const [kind, n] of Object.entries(a[k])) total[k][kind] = (total[k][kind] ?? 0) + n;
+  }
+  return total;
 }
 
 export function buildReport(args: {
@@ -28,8 +46,9 @@ export function buildReport(args: {
   samples: ServerSample[];
   bytesToBots: number;
   bytesFromBots: number;
+  actions?: BotActions;
 }): LoadReport {
-  const { bots, samples, bytesToBots, bytesFromBots } = args;
+  const { bots, samples, bytesToBots, bytesFromBots, actions } = args;
   const first = samples[0];
   const last = samples[samples.length - 1];
   if (!first || !last || last.at <= first.at) throw new Error("need at least two server samples spanning time");
@@ -43,6 +62,7 @@ export function buildReport(args: {
     serverSentMbps: round((bytesToBots * 8) / sec / 1e6, 3),
     serverReceivedBytesPerSec: Math.round(bytesFromBots / sec),
     perBotSentBytesPerSec: Math.round(bytesToBots / sec / bots),
+    ...(actions ? { actions } : {}),
   };
 }
 
@@ -65,5 +85,11 @@ export function formatReport(r: LoadReport): string {
     `  Bytes sent/s  ${r.serverSentBytesPerSec} B/s to all bots (${r.serverSentMbps} Mbps, ${verdict})`,
     `                ${r.perBotSentBytesPerSec} B/s per bot`,
     `  Bytes recv/s  ${r.serverReceivedBytesPerSec} B/s from all bots`,
+    ...(r.actions ? [`  Slides        ${r.actions.slides}`, `  Picked up     ${listCounts(r.actions.pickups)}`, `  Used          ${listCounts(r.actions.uses)}`] : []),
   ].join("\n");
 }
+
+const listCounts = (c: Record<string, number>) => {
+  const e = Object.entries(c).sort(([a], [b]) => a.localeCompare(b));
+  return e.length ? e.map(([k, n]) => `${k} ${n}`).join(", ") : "none";
+};
