@@ -53,6 +53,17 @@ export const TUNING = {
   /** Lag compensation never rewinds runners further back than this (ms). */
   lagCompCapMs: 250,
 
+  /** A pad is touched when a player's center is within this distance in plan view; also the clear space around a pad. */
+  padRadius: 1.5,
+  /** Max height difference (units) between a player's feet and a pad for a touch to count. */
+  padTouchHeight: 1.5,
+  /** Nearest to the chaser's spawn a pad may be (units). */
+  padMinChaserDistance: 10,
+  /** Seconds before a taken pad fills again. */
+  padRefillSeconds: 30,
+  /** Seconds the double-jump power-up lasts. */
+  doubleJumpSeconds: 10,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 

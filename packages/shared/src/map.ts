@@ -163,6 +163,15 @@ export interface MapDef {
   /** Radius at which runners are spread around the outer ring. */
   runnerSpawnRadius: number;
   chaserSpawn: SpawnPoint;
+  /** Where pickup pads go: rings of evenly spread pads, nudged off obstacles (see padSites). Omit for no pads. */
+  padPlan?: PadRing[];
+}
+
+/** `count` pads spread evenly around a circle of `radius`, the first at angle `offset`. */
+export interface PadRing {
+  radius: number;
+  count: number;
+  offset: number;
 }
 
 /** Ground height at (x, z). Ramps take precedence over the ring they sit on. */
@@ -493,6 +502,11 @@ function buildBowlMap(): MapDef {
     border: { innerRadius: ringEdges[2]!, thickness: 0.6, height: 1.2 },
     runnerSpawnRadius: 26.5,
     chaserSpawn: { x: 0, z: 0 },
+    // Two pads on the middle ring and two on the outer, alternating around the bowl.
+    padPlan: [
+      { radius: 24, count: 2, offset: 0 },
+      { radius: 16, count: 2, offset: Math.PI / 2 },
+    ],
   };
 }
 
@@ -567,6 +581,12 @@ function buildTerracedBowlMap(): MapDef {
     border: { innerRadius: 120, thickness: 1.5, height: 6 },
     runnerSpawnRadius: 117.5,
     chaserSpawn: { x: 0, z: 0 },
+    // 3 + 4 + 5 pads on the three flat terraces, staggered so the rings interleave.
+    padPlan: [
+      { radius: 27, count: 3, offset: 0 },
+      { radius: 60, count: 4, offset: Math.PI / 4 },
+      { radius: 100, count: 5, offset: Math.PI / 10 },
+    ],
   };
 }
 
