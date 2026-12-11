@@ -1,4 +1,4 @@
-import { coverBounds, distanceToCover, groundHeight, groundHeightUnderBody, type CoverDef, type MapDef, type WallDef } from "@catchme/shared";
+import { coverBounds, distanceToCover, groundHeight, groundHeightUnderBody, ladderNormal, type CoverDef, type LadderDef, type MapDef, type WallDef } from "@catchme/shared";
 import { boxBlocker, type Blocker, type Vec3 } from "./collision";
 
 /** A wall as its true oriented box: the ray is moved into the wall's frame, so rotation costs nothing. */
@@ -104,6 +104,16 @@ export function coverBlocker(piece: CoverDef, baseY: number): Blocker {
   };
 }
 
+/** A ladder as a thin slab against its piece's face, so the camera can't sit inside the rungs. */
+export function ladderBlocker(l: LadderDef): Blocker {
+  const n = ladderNormal(l);
+  const half = 0.12;
+  return wallBlocker(
+    { x: l.x + n.x * half, z: l.z + n.z * half, angle: l.angle + Math.PI / 2, halfLength: l.width / 2 + 0.1, halfThickness: half, height: l.topY - l.baseY },
+    l.baseY,
+  );
+}
+
 /** Every camera blocker of a map, built purely from its data. */
 export function mapBlockers(map: MapDef): Blocker[] {
   const blockers: Blocker[] = [groundBlocker(map), borderBlocker(map.border?.innerRadius ?? map.outerRadius)];
@@ -112,5 +122,6 @@ export function mapBlockers(map: MapDef): Blocker[] {
     const at = coverBounds(c);
     blockers.push(coverBlocker(c, groundHeight(map, at.x, at.z)));
   }
+  for (const l of map.ladders ?? []) blockers.push(ladderBlocker(l));
   return blockers;
 }

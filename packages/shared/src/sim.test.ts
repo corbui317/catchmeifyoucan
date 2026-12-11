@@ -664,6 +664,9 @@ describe("Map 2 slopes", () => {
   });
 });
 
+/** Map 2 without ladders, so running at a piece is blocked rather than climbed. */
+const MAP_2_PLAIN: MapDef = { ...MAP_2, ladders: [] };
+
 describe("Map 2 cover and border collision", () => {
   const cover = MAP_2.cover!;
   const pick = (kind: string) => cover.find((c) => c.kind === kind)!;
@@ -681,7 +684,7 @@ describe("Map 2 cover and border collision", () => {
         // Start 8 units out from the piece's middle and run straight through it.
         let s = spawnState({ x: mid.x + Math.cos(a) * 8, z: mid.z + Math.sin(a) * 8 }, MAP_2);
         for (let n = 0; n < secs(3); n++) {
-          s = stepPlayer(s, inp({ moveX: -Math.cos(a), moveZ: -Math.sin(a), sprint: true }), TICK_DT, MAP_2);
+          s = stepPlayer(s, inp({ moveX: -Math.cos(a), moveZ: -Math.sin(a), sprint: true }), TICK_DT, MAP_2_PLAIN);
           expect(distanceToCover(c, s.x, s.z), `${kind} from ${k}`).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
         }
       }
@@ -693,7 +696,7 @@ describe("Map 2 cover and border collision", () => {
     // Aim slightly off-center so the push-out has a sideways component.
     const start = { x: c.x - 6, z: c.z + 0.6 };
     let s = spawnState(start, MAP_2);
-    for (let n = 0; n < secs(1.5); n++) s = stepPlayer(s, inp({ moveX: 1 }), TICK_DT, MAP_2);
+    for (let n = 0; n < secs(1.5); n++) s = stepPlayer(s, inp({ moveX: 1 }), TICK_DT, MAP_2_PLAIN);
     expect(s.x).toBeGreaterThan(c.x + 0.5); // got past it
     expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
   });
@@ -706,7 +709,7 @@ describe("Map 2 cover and border collision", () => {
       let moved = 0;
       for (let n = 0; n < secs(1); n++) {
         const before = s;
-        s = stepPlayer(s, inp({ moveX: 1, moveZ: 0.3 }), TICK_DT, MAP_2);
+        s = stepPlayer(s, inp({ moveX: 1, moveZ: 0.3 }), TICK_DT, MAP_2_PLAIN);
         moved += Math.hypot(s.x - before.x, s.z - before.z);
       }
       expect(moved).toBeGreaterThan(0);
@@ -720,7 +723,7 @@ describe("Map 2 cover and border collision", () => {
       let s = spawnState({ x: Math.cos(a) * 112, z: Math.sin(a) * 112 }, MAP_2);
       let tangent = 0;
       for (let n = 0; n < secs(4); n++) {
-        s = stepPlayer(s, inp({ moveX: Math.cos(a + 0.3), moveZ: Math.sin(a + 0.3), sprint: true }), TICK_DT, MAP_2);
+        s = stepPlayer(s, inp({ moveX: Math.cos(a + 0.3), moveZ: Math.sin(a + 0.3), sprint: true }), TICK_DT, MAP_2_PLAIN);
         expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(MAP_2.border!.innerRadius - PLAYER_RADIUS + 1e-6);
         tangent = Math.atan2(s.z, s.x);
       }
@@ -731,7 +734,7 @@ describe("Map 2 cover and border collision", () => {
   it("still pushes a body out when its center starts inside a piece", () => {
     for (const c of cover) {
       const mid = around(c);
-      const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2);
+      const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2_PLAIN);
       expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
     }
   });
@@ -804,5 +807,28 @@ describe("height-aware collision", () => {
   it("accepts openings in map data without changing collision", () => {
     const map: MapDef = { ...OPEN, walls: [{ x: 5, z: 0, angle: Math.PI / 2, halfLength: 2, halfThickness: 0.5, height: 3, openings: [{ center: 0, halfWidth: 1, clearance: 1 }] }] };
     expect(run(at(0, 0, 0), secs(2), { moveX: 1 }, map).x).toBeLessThan(5);
+  });
+});
+
+describe("glide", () => {
+  /** Fall freely from a height for `ticks`, optionally holding jump. */
+  const fall = (glide: number, jump: boolean, ticks = 40) => {
+    let s = createPlayerState({ y: 30, glide });
+    for (let n = 0; n < ticks; n++) s = stepPlayer(s, inp({ jump }));
+    return s;
+  };
+  it("caps the fall speed while jump is held", () => {
+    const s = fall(1, true);
+    expect(s.vy).toBeCloseTo(-TUNING.glideFallSpeed);
+    expect(s.y).toBeGreaterThan(0);
+  });
+  it("falls normally without holding jump, or without the power-up", () => {
+    expect(fall(1, false).vy).toBeLessThan(-TUNING.glideFallSpeed * 2);
+    expect(fall(0, true).vy).toBeLessThan(-TUNING.glideFallSpeed * 2);
+  });
+  it("does not slow a rising jump", () => {
+    let s = createPlayerState({ glide: 1 });
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeGreaterThan(0);
   });
 });

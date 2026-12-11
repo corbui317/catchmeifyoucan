@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "./toon";
-import { coverBounds, groundHeight, type CoverDef, type MapDef, type OpeningDef, type RingDef } from "@catchme/shared";
+import { coverBounds, groundHeight, type CoverDef, type LadderDef, type MapDef, type OpeningDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
 export const CAMERA_FAR = 1000;
@@ -11,6 +11,7 @@ const RING_COLORS = [0xffd166, 0x06d6a0, 0x4cc9f0, 0xf4a261, 0x90be6d];
 const COVER_COLORS = { pillar: 0x9b5de5, arc: 0xf15bb5, block: 0x00bbf9 };
 const RAMP_COLOR = 0xef476f;
 const WALL_COLOR = 0x9b5de5;
+const LADDER_COLOR = 0xffd23f;
 const BORDER_COLOR = 0xf8f9fa;
 const OUTLINE_COLOR = 0x1b1b2f;
 const OUTLINE_WIDTH = 0.08;
@@ -207,6 +208,28 @@ function coverMesh(c: CoverDef, baseY: number): THREE.Object3D {
   return mesh;
 }
 
+/** A ladder: two rails and rungs standing against the face. Built facing +x, then turned to the ladder's angle. */
+function ladderMesh(l: LadderDef): THREE.Group {
+  const group = new THREE.Group();
+  const height = l.topY - l.baseY + 0.4; // rails stand a little above the roof edge as handholds
+  const railMat = toon(LADDER_COLOR);
+  const rungGeo = new THREE.CylinderGeometry(0.05, 0.05, l.width, 8);
+  rungGeo.rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const rail = toonMesh(new RoundedBoxGeometry(0.14, height, 0.14, 2, 0.06), LADDER_COLOR);
+    rail.position.set(0.1, height / 2, (side * l.width) / 2);
+    group.add(rail);
+  }
+  for (let y = 0.5; y < height - 0.3; y += 0.6) {
+    const rung = new THREE.Mesh(rungGeo, railMat);
+    rung.position.set(0.1, y, 0);
+    group.add(rung);
+  }
+  group.position.set(l.x, l.baseY, l.z);
+  group.rotation.y = -l.angle;
+  return group;
+}
+
 /** Default provider: rounded, toon-shaded, outlined meshes built only from map data. */
 export const codeBuiltMapVisuals: MapVisualProvider = {
   build(map) {
@@ -266,6 +289,8 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
       const at = coverBounds(c);
       group.add(coverMesh(c, groundHeight(map, at.x, at.z)));
     }
+
+    for (const l of map.ladders ?? []) group.add(ladderMesh(l));
 
     if (map.border) {
       const { innerRadius, thickness, height } = map.border;

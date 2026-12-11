@@ -4,15 +4,19 @@ import {
 } from "./map";
 
 /** Everything a pad can hold. Power-ups apply on touch and time out. */
-export const POWER_UP_TYPES = ["doubleJump"] as const;
+export const POWER_UP_TYPES = ["doubleJump", "glide", "invulnerable"] as const;
 export type PowerUpType = (typeof POWER_UP_TYPES)[number];
 
 /** Relative chance of each pickup when a pad fills. A missing or 0 weight means it never rolls. */
 export type PickupOdds = Partial<Record<PowerUpType, number>>;
-export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1 };
+export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1, glide: 1, invulnerable: 1 };
 
 /** How long each power-up lasts once taken (seconds). */
-export const POWER_UP_SECONDS: Readonly<Record<PowerUpType, number>> = { doubleJump: TUNING.doubleJumpSeconds };
+export const POWER_UP_SECONDS: Readonly<Record<PowerUpType, number>> = {
+  doubleJump: TUNING.doubleJumpSeconds,
+  glide: TUNING.glideSeconds,
+  invulnerable: TUNING.invulnerableSeconds,
+};
 
 /** Pick a pickup type by weight with `rng` in [0, 1). Undefined when every weight is 0. */
 export function rollPowerUp(odds: PickupOdds, rng: () => number): PowerUpType | undefined {
