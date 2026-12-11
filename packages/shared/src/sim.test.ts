@@ -110,6 +110,53 @@ describe("jump", () => {
   });
 });
 
+describe("double jump", () => {
+  const withPower = () => createPlayerState({ doubleJump: 1 });
+  /** Jump, then let go and wait in the air until falling. */
+  const airborne = (s: PlayerState) => {
+    s = stepPlayer(s, inp({ jump: true }));
+    s = run(s, 4, {});
+    return s;
+  };
+  it("gives a second full jump from a fresh press in the air", () => {
+    let s = airborne(withPower());
+    expect(s.y).toBeGreaterThan(0);
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeGreaterThan(TUNING.jumpVelocity - TUNING.gravity * TICK_DT * 1.5);
+    let peak = s.y;
+    while (s.y > 0) {
+      peak = Math.max(peak, s.y);
+      s = stepPlayer(s, NO_INPUT);
+    }
+    expect(peak).toBeGreaterThan(TUNING.jumpVelocity ** 2 / (2 * TUNING.gravity) * 1.5);
+  });
+  it("allows only one extra jump per airtime and needs a new press", () => {
+    let s = airborne(withPower());
+    s = stepPlayer(s, inp({ jump: true }));
+    s = run(s, 3, {});
+    const vy = s.vy;
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeLessThan(vy);
+    // Holding jump through the first jump does not trigger the second.
+    let held = stepPlayer(withPower(), inp({ jump: true }));
+    held = run(held, 6, { jump: true });
+    expect(held.vy).toBeLessThan(TUNING.jumpVelocity - 5);
+  });
+  it("is not possible without the power-up, and resets on landing", () => {
+    let s = airborne(createPlayerState());
+    const vy = s.vy;
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeLessThan(vy);
+    s = airborne(withPower());
+    s = stepPlayer(s, inp({ jump: true }));
+    while (s.y > 0) s = stepPlayer(s, NO_INPUT);
+    expect(s.airJumpUsed).toBe(0);
+    s = airborne(s);
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeGreaterThan(0);
+  });
+});
+
 describe("dive", () => {
   const start = () => createPlayerState({ faceX: 1, faceZ: 0 });
   it("lunges forward along facing, then locks on the ground", () => {

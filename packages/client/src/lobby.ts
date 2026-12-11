@@ -85,7 +85,7 @@ function describeError(e: unknown, joining: boolean): string {
 
 /** Live lobby list, link copy button, and host-only round length control. */
 export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
-  const state = room.state as { hostId: string; roundSeconds: number; mapId: string; phase: string; roundsPlayed: number };
+  const state = room.state as { hostId: string; roundSeconds: number; mapId: string; phase: string; roundsPlayed: number; powerups: boolean };
   const me = room.sessionId;
   lobby.style.display = "block";
   lobby.innerHTML = `
@@ -94,6 +94,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     <button id="copy">Copy invite link</button>
     <div id="mapline"><label>Map <select id="map">${Object.values(MAPS).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label> <span id="mapname"></span> <span id="mapsuggest"></span></div>
     <label>Round length (s) <input type="number" id="len" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" style="width:70px" /></label>
+    <label id="powerline"><input type="checkbox" id="powerups" /> Power-ups and items</label>
     <button id="start">Start round</button>
     <div id="hint"></div>`;
   const mapSel = lobby.querySelector<HTMLSelectElement>("#map")!;
@@ -109,6 +110,8 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     }
   });
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
+  const powerups = lobby.querySelector<HTMLInputElement>("#powerups")!;
+  powerups.addEventListener("change", () => room.send("setPowerups", powerups.checked));
   len.addEventListener("change", () => room.send("setRoundLength", Number(len.value)));
 
   const refresh = () => {
@@ -127,6 +130,8 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
       .join("");
     if (document.activeElement !== len) len.value = String(state.roundSeconds);
     len.disabled = !isHost;
+    powerups.checked = state.powerups;
+    powerups.disabled = !isHost;
     const current = MAPS[state.mapId];
     mapSel.value = state.mapId;
     mapSel.parentElement!.style.display = isHost ? "" : "none";

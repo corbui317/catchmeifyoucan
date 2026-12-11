@@ -1,4 +1,5 @@
 /** Who sees which HUD element. Kept pure so the rules are testable. */
+import { POWER_UP_SECONDS, TUNING, type PowerUpType } from "@catchme/shared";
 
 /** A round is on: the head start or the chase itself. */
 export const inRound = (phase: string) => phase === "headstart" || phase === "running";
@@ -17,6 +18,27 @@ export function showStamina(role: string, phase: string): boolean {
 export function staminaRing(role: string, phase: string, caught: boolean, stamina: number, max = 1): { visible: boolean; fraction: number } {
   const fraction = Math.max(0, Math.min(1, stamina / max));
   return { visible: showStamina(role, phase) && !caught && fraction < 1, fraction };
+}
+
+/** Short icon text for each power-up, shown inside its HUD ring. */
+export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒" };
+
+/**
+ * The power-up ring beside the stamina ring: the icon plus how much of its time is left (1 = just taken).
+ * Only the owner sees it, in play.
+ */
+export function powerUpRing(
+  role: string, phase: string, caught: boolean, type: string, left: number,
+): { visible: boolean; fraction: number; type: string } {
+  const total = type ? POWER_UP_SECONDS[type as PowerUpType] : 0;
+  const fraction = total ? Math.max(0, Math.min(1, left / total)) : 0;
+  return { visible: type !== "" && total > 0 && showStamina(role, phase) && !caught, fraction, type };
+}
+
+/** An empty pad's countdown ring: filled share rises from 0 to 1 over the refill time. */
+export function padCountdown(pad: { full: boolean; refillLeft: number }): { visible: boolean; fraction: number } {
+  if (pad.full) return { visible: false, fraction: 1 };
+  return { visible: true, fraction: Math.max(0, Math.min(1, 1 - pad.refillLeft / TUNING.padRefillSeconds)) };
 }
 
 /** Mid-round joiners are not in play, so their characters are hidden until the next round. */

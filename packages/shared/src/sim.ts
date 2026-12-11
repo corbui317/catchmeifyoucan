@@ -57,11 +57,18 @@ export interface PlayerState {
   faceZ: number;
   /** Per-player speed multiplier (1 normally, 1.1 for the chaser). */
   speedMul: number;
+  /** 1 while the double-jump power-up is active (set by the server's round rules), else 0. */
+  doubleJump: number;
+  /** 1 once the extra air jump has been spent this airtime. */
+  airJumpUsed: number;
+  /** 1 if jump was held on the previous tick, so an air jump needs a fresh press. */
+  jumpHeld: number;
 }
 
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
   "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
+  "doubleJump", "airJumpUsed", "jumpHeld",
 ] as const satisfies readonly (keyof PlayerState)[];
 
 export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
@@ -79,6 +86,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     slide: 0, slideTimer: 0, slideBlend: 0, slideCooldown: 0,
     faceX: 0, faceZ: -1,
     speedMul: 1,
+    doubleJump: 0, airJumpUsed: 0, jumpHeld: 0,
     ...init,
   };
 }
@@ -238,7 +246,14 @@ export function stepPlayer(
   // --- vertical ---
   const ground = surfaceHeight(map, s.x, s.z);
   const jumping = i.jump && grounded && s.dive === DIVE_NONE && s.slide === 0;
+  // A second, full jump in the air: needs the power-up and a fresh press, once per airtime.
+  const airJump = !jumping && !grounded && i.jump && !s.jumpHeld && s.doubleJump > 0 && s.airJumpUsed === 0 && s.dive === DIVE_NONE;
   if (jumping) s.vy = T.jumpVelocity;
+  if (airJump) {
+    s.vy = T.jumpVelocity;
+    s.airJumpUsed = 1;
+  }
+  s.jumpHeld = i.jump ? 1 : 0;
   // Walking down a slope keeps the feet on it; only steeper drops (cliffs) are a fall.
   if (grounded && !jumping && s.y - ground <= MAX_STEP_UP) s.y = ground;
   if (s.vy > 0 || s.y > ground + EPS) {
@@ -248,6 +263,7 @@ export function stepPlayer(
   if (s.y <= ground + EPS && s.vy <= 0) {
     s.y = ground;
     s.vy = 0;
+    s.airJumpUsed = 0;
   }
   return s;
 }

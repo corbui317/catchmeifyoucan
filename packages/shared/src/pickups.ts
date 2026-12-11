@@ -1,0 +1,171 @@
+import { TUNING } from "./config";
+import {
+  groundHeight, groundHeightUnderBody, pushOutOfMapCover, pushOutOfWall, type MapDef,
+} from "./map";
+
+/** Everything a pad can hold. Power-ups apply on touch and time out. */
+export const POWER_UP_TYPES = ["doubleJump"] as const;
+export type PowerUpType = (typeof POWER_UP_TYPES)[number];
+
+/** Relative chance of each pickup when a pad fills. A missing or 0 weight means it never rolls. */
+export type PickupOdds = Partial<Record<PowerUpType, number>>;
+export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1 };
+
+/** How long each power-up lasts once taken (seconds). */
+export const POWER_UP_SECONDS: Readonly<Record<PowerUpType, number>> = { doubleJump: TUNING.doubleJumpSeconds };
+
+/** Pick a pickup type by weight with `rng` in [0, 1). Undefined when every weight is 0. */
+export function rollPowerUp(odds: PickupOdds, rng: () => number): PowerUpType | undefined {
+  const weights = POWER_UP_TYPES.map((t) => Math.max(0, odds[t] ?? 0));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total <= 0) return undefined;
+  let r = rng() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i]!;
+    if (r < 0) return POWER_UP_TYPES[i];
+  }
+  return POWER_UP_TYPES[POWER_UP_TYPES.length - 1];
+}
+
+export interface PadSite {
+  x: number;
+  y: number;
+  z: number;
+}
+
+function padIsClear(map: MapDef, x: number, z: number): boolean {
+  const r = TUNING.padRadius;
+  if (Math.hypot(x, z) > (map.border?.innerRadius ?? map.outerRadius) - r) return false;
+  if (Math.hypot(x - map.chaserSpawn.x, z - map.chaserSpawn.z) < TUNING.padMinChaserDistance) return false;
+  let p = { x, z };
+  for (const w of map.walls) p = pushOutOfWall(w, p.x, p.z, r);
+  p = pushOutOfMapCover(map, p.x, p.z, r);
+  if (p.x !== x || p.z !== z) return false;
+  // Flat ground under the whole pad: no slopes or ledges.
+  const y = groundHeight(map, x, z);
+  return Math.abs(groundHeightUnderBody(map, x, z, r) - y) < 0.01 && Math.abs(groundHeight(map, x - r, z - r) - y) < 0.01 && Math.abs(groundHeight(map, x + r, z + r) - y) < 0.01;
+}
+
+const siteCache = new WeakMap<MapDef, readonly PadSite[]>();
+
+/**
+ * Where the pads on `map` are: each ring of its plan spread evenly, then nudged along the ring and
+ * radially to the closest spot that is clear of walls, cover, slopes and the chaser's spawn.
+ * Deterministic, so server and clients agree without sending positions.
+ */
+export function padSites(map: MapDef): readonly PadSite[] {
+  const cached = siteCache.get(map);
+  if (cached) return cached;
+  const sites: PadSite[] = [];
+  for (const ring of map.padPlan ?? []) {
+    for (let k = 0; k < ring.count; k++) {
+      const angle = ring.offset + (2 * Math.PI * k) / ring.count;
+      let found: PadSite | undefined;
+      // Try offsets in growing distance order: radial then angular steps.
+      for (let step = 0; step <= 40 && !found; step++) {
+        for (const dr of step === 0 ? [0] : [step * 0.5, -step * 0.5]) {
+          for (const da of step === 0 ? [0] : [step * 0.02, -step * 0.02, 0]) {
+            const a = angle + da;
+            const x = Math.cos(a) * (ring.radius + dr);
+            const z = Math.sin(a) * (ring.radius + dr);
+            if (padIsClear(map, x, z)) {
+              found = { x, y: groundHeight(map, x, z), z };
+              break;
+            }
+          }
+          if (found) break;
+        }
+      }
+      if (found) sites.push(found);
+    }
+  }
+  siteCache.set(map, sites);
+  return sites;
+}
+
+export interface Pad extends PadSite {
+  full: boolean;
+  /** Seconds until it fills again; 0 while full. */
+  refillLeft: number;
+  /** What it holds while full. */
+  kind: PowerUpType | "";
+}
+
+export interface PadTaken {
+  playerId: string;
+  padIndex: number;
+  kind: PowerUpType;
+}
+
+interface Body {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * The pads of one round. Every pad starts full; touching one gives its pickup to a single player and
+ * empties it for padRefillSeconds, after which it fills with a newly rolled pickup. No timers outside
+ * `step`, so it is driven by the round's fixed ticks.
+ */
+export class PickupField {
+  readonly pads: Pad[];
+
+  constructor(
+    sites: readonly PadSite[],
+    private odds: PickupOdds = DEFAULT_ODDS,
+    private rng: () => number = Math.random,
+  ) {
+    this.pads = sites.map((s) => ({ ...s, full: false, refillLeft: 0, kind: "" as const }));
+    this.reset();
+  }
+
+  /** Every pad full, each with a fresh roll. */
+  reset() {
+    for (const pad of this.pads) this.fill(pad);
+  }
+
+  /** Advance refill timers by `dt` seconds. */
+  step(dt: number) {
+    for (const pad of this.pads) {
+      if (pad.full) continue;
+      pad.refillLeft = Math.max(0, pad.refillLeft - dt);
+      if (pad.refillLeft <= 1e-9) this.fill(pad);
+    }
+  }
+
+  /**
+   * Hand each full pad to the nearest player touching it (ties go to whoever comes first in `bodies`)
+   * and empty it. Returns what was taken.
+   */
+  collect(bodies: ReadonlyMap<string, Body>): PadTaken[] {
+    const taken: PadTaken[] = [];
+    const served = new Set<string>();
+    this.pads.forEach((pad, padIndex) => {
+      if (!pad.full || pad.kind === "") return;
+      let best: string | undefined;
+      let bestD = Infinity;
+      for (const [id, b] of bodies) {
+        const d = Math.hypot(b.x - pad.x, b.z - pad.z);
+        if (!served.has(id) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
+          best = id;
+          bestD = d;
+        }
+      }
+      if (best === undefined) return;
+      served.add(best);
+      taken.push({ playerId: best, padIndex, kind: pad.kind });
+      pad.full = false;
+      pad.kind = "";
+      pad.refillLeft = TUNING.padRefillSeconds;
+    });
+    return taken;
+  }
+
+  private fill(pad: Pad) {
+    const kind = rollPowerUp(this.odds, this.rng);
+    pad.full = kind !== undefined;
+    pad.kind = kind ?? "";
+    pad.refillLeft = 0;
+  }
+}

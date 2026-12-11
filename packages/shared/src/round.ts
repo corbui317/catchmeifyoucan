@@ -1,6 +1,7 @@
 import { TICK_DT, TUNING } from "./config";
 import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
+import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, padSites, type PickupOdds, type PowerUpType } from "./pickups";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
   type PlayerInput, type PlayerState,
@@ -14,6 +15,7 @@ export type RoundEvent =
   | { type: "started" }
   | { type: "caught"; runnerId: string }
   | { type: "removed"; playerId: string }
+  | { type: "pickup"; playerId: string; padIndex: number; power: PowerUpType }
   | { type: "ended"; winner: RoundWinner };
 
 interface Pos {
@@ -89,6 +91,18 @@ export interface RoundOptions {
   /** Head start length; defaults to TUNING.headStartSeconds. */
   headStartSeconds?: number;
   map?: MapDef;
+  /** Whether the map's pickup pads exist this round. Defaults to on. */
+  powerups?: boolean;
+  /** Relative chances for what a pad rolls; defaults to DEFAULT_ODDS. */
+  odds?: PickupOdds;
+  /** Random source for pad rolls (tests pass a fixed one). */
+  rng?: () => number;
+}
+
+/** A power-up a player holds: its type and the seconds it has left. */
+export interface ActivePowerUp {
+  type: PowerUpType;
+  left: number;
 }
 
 /**
@@ -113,9 +127,14 @@ export class Round {
   private caughtEveryone = false;
   private readonly history = new PositionHistory();
   private readonly map: MapDef;
+  /** The map's pickup pads (none when power-ups are switched off). */
+  readonly pickups: PickupField;
+  /** Each player's active power-up; at most one each. */
+  readonly powerUps = new Map<string, ActivePowerUp>();
 
   constructor(opts: RoundOptions) {
     this.map = opts.map ?? MAP_1;
+    this.pickups = new PickupField(opts.powerups === false ? [] : padSites(this.map), opts.odds ?? DEFAULT_ODDS, opts.rng);
     this.chaserId = opts.chaserId;
     this.timeLeft = opts.seconds;
     this.headstartLeft = opts.headStartSeconds ?? TUNING.headStartSeconds;
@@ -150,6 +169,7 @@ export class Round {
       this.states.set(id, stepPlayer(state, frozen ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.map));
     }
     this.history.record(this.runnerPositions(this.alive));
+    this.stepPickups(events);
 
     if (this.phase === "headstart") {
       this.headstartLeft = Math.max(0, this.headstartLeft - TICK_DT);
@@ -166,6 +186,7 @@ export class Round {
     for (const id of hits) {
       this.caught.add(id);
       this.caughtAt.set(id, this.elapsed);
+      this.clearPowerUp(id);
       this.catches++;
       events.push({ type: "caught", runnerId: id });
     }
@@ -206,6 +227,7 @@ export class Round {
       this.end("none", events);
       return events;
     }
+    this.powerUps.delete(id);
     this.runners.delete(id);
     this.caught.delete(id);
     this.caughtAt.delete(id);
@@ -215,8 +237,33 @@ export class Round {
 
   private end(winner: RoundWinner, events: RoundEvent[]) {
     this.phase = "ended";
+    for (const id of [...this.powerUps.keys()]) this.clearPowerUp(id);
+    this.pickups.reset();
     this.winner = winner;
     events.push({ type: "ended", winner });
+  }
+
+  /** Tick power-up timers and refills, then hand pads to the players touching them. Caught runners can't pick up. */
+  private stepPickups(events: RoundEvent[]) {
+    for (const [id, p] of [...this.powerUps]) {
+      p.left -= TICK_DT;
+      if (p.left <= 1e-9) this.clearPowerUp(id);
+    }
+    this.pickups.step(TICK_DT);
+    const bodies = new Map<string, PlayerState>();
+    for (const [id, st] of this.states) if (!this.caught.has(id)) bodies.set(id, st);
+    for (const taken of this.pickups.collect(bodies)) {
+      this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
+      this.states.get(taken.playerId)!.doubleJump = taken.kind === "doubleJump" ? 1 : 0;
+      events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, power: taken.kind });
+    }
+  }
+
+  /** Drop a player's power-up and the effect it gave. */
+  private clearPowerUp(id: string) {
+    this.powerUps.delete(id);
+    const st = this.states.get(id);
+    if (st) st.doubleJump = 0;
   }
 
   private runnerPositions(ids: string[]): Map<string, PlayerState> {

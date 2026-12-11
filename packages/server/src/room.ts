@@ -28,7 +28,7 @@ import {
   type PlayerState,
   type RoundEvent,
 } from "@catchme/shared";
-import { GameState, Player } from "./state";
+import { GameState, PadState, Player } from "./state";
 
 /** Inputs queued per player beyond this are dropped oldest-first, bounding input latency. */
 const MAX_QUEUE = 8;
@@ -55,6 +55,12 @@ export class GameRoom extends Room<GameState> {
     });
     this.onMessage("setMap", (client, id: unknown) => {
       if (client.sessionId === this.state.hostId) this.setMap(id);
+    });
+    this.onMessage("setPowerups", (client, on: unknown) => {
+      const phase = this.state.phase;
+      if (client.sessionId === this.state.hostId && (phase === "lobby" || phase === "ended") && typeof on === "boolean") {
+        this.state.powerups = on;
+      }
     });
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
@@ -156,7 +162,7 @@ export class GameRoom extends Room<GameState> {
     if (ids.length < MIN_PLAYERS) return;
     // Random first chaser, then everyone takes a turn before anyone repeats.
     const chaserId = pickChaser(ids, this.chased);
-    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds });
+    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds, powerups: this.state.powerups });
     this.state.chaserId = chaserId;
     this.state.winner = "";
     this.state.phase = this.round.phase;
@@ -172,7 +178,11 @@ export class GameRoom extends Room<GameState> {
       p.slideCooldown = 0;
       p.vy = 0;
       p.stamina = TUNING.staminaMax;
+      p.powerUp = "";
+      p.powerUpLeft = 0;
     });
+    this.state.pads.clear();
+    for (const pad of this.round.pickups.pads) this.state.pads.push(new PadState());
     this.syncRound();
   }
 
@@ -208,8 +218,16 @@ export class GameRoom extends Room<GameState> {
     this.state.timeLeft = r.timeLeft;
     for (const [id, s] of r.states) {
       const p = this.state.players.get(id);
-      if (p) for (const k of PLAYER_STATE_KEYS) p[k] = s[k];
+      if (!p) continue;
+      for (const k of PLAYER_STATE_KEYS) p[k] = s[k];
+      const power = r.powerUps.get(id);
+      p.powerUp = power?.type ?? "";
+      p.powerUpLeft = power?.left ?? 0;
     }
+    r.pickups.pads.forEach((pad, i) => {
+      const out = this.state.pads[i];
+      if (out) Object.assign(out, pad);
+    });
   }
 
   /** Each tick consumes one queued input per player; players with no input wait (no free movement). */
