@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "./toon";
-import { coverBounds, groundHeight, type CoverDef, type MapDef, type RingDef } from "@catchme/shared";
+import { coverBounds, groundHeight, type CoverDef, type MapDef, type OpeningDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
 export const CAMERA_FAR = 1000;
@@ -17,6 +17,7 @@ const OUTLINE_WIDTH = 0.08;
 const BASE_Y = -1;
 const RING_SEGMENTS = 48;
 const BEVEL = 0.25;
+const TAU = Math.PI * 2;
 /** Bevel on extruded shapes (curved walls, ramps). */
 const EXTRUDE_BEVEL = 0.12;
 
@@ -91,8 +92,76 @@ function ringProfile(ring: RingDef, roundInner: boolean, roundOuter: boolean): T
   return pts;
 }
 
+/** A stretch of a piece's length: solid to the ground, or (`open`) a lintel from `clearance` up over a gap. */
+export interface Span {
+  from: number;
+  to: number;
+  clearance: number | null;
+}
+
+/**
+ * Cut `[lo, hi]` into spans around the openings (as ranges already in the same units): solid pieces
+ * between them and a lintel over each. Overlapping or out-of-range openings are merged or clipped.
+ */
+export function pieceSpans(lo: number, hi: number, gaps: ReadonlyArray<{ from: number; to: number; clearance: number }>): Span[] {
+  const sorted = gaps
+    .map((g) => ({ ...g, from: Math.max(lo, g.from), to: Math.min(hi, g.to) }))
+    .filter((g) => g.to > g.from)
+    .sort((a, b) => a.from - b.from);
+  const spans: Span[] = [];
+  let at = lo;
+  for (const g of sorted) {
+    const from = Math.max(at, g.from);
+    if (g.to <= from) continue;
+    if (from > at) spans.push({ from: at, to: from, clearance: null });
+    spans.push({ from, to: g.to, clearance: g.clearance });
+    at = g.to;
+  }
+  if (at < hi) spans.push({ from: at, to: hi, clearance: null });
+  return spans;
+}
+
+/** The openings of a piece as ranges along `[-half, half]` (walls, blocks). */
+const straightGaps = (openings: readonly OpeningDef[] | undefined) =>
+  (openings ?? []).map((o) => ({ from: o.center - o.halfWidth, to: o.center + o.halfWidth, clearance: o.clearance }));
+
+/** A box piece (wall or block) as spans along its length, each a rounded box; the group is placed and turned by the caller. */
+function boxSpans(opts: { halfLength: number; halfDepth: number; height: number; baseY: number; openings?: readonly OpeningDef[]; bevel: number; segments: number; color: number }): THREE.Group {
+  const group = new THREE.Group();
+  const top = opts.baseY + opts.height;
+  for (const span of pieceSpans(-opts.halfLength, opts.halfLength, straightGaps(opts.openings))) {
+    const bottom = span.clearance === null ? BASE_Y : opts.baseY + span.clearance;
+    const size = [span.to - span.from, top - bottom, opts.halfDepth * 2] as const;
+    const radius = Math.min(opts.bevel, ...size.map((v) => v / 2.01));
+    const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], opts.segments, radius), opts.color);
+    mesh.position.set((span.from + span.to) / 2, (top + bottom) / 2, 0);
+    group.add(mesh);
+  }
+  return group;
+}
+
+/** An arc wall from angle a0 to a1 (plan view), standing from `bottom` up to `top`. */
+function arcSpanMesh(c: Extract<CoverDef, { kind: "arc" }>, a0: number, a1: number, bottom: number, top: number, color: number): THREE.Mesh {
+  // Plan-view outline (shape y is world z): an arc band with round ends, extruded and bevelled.
+  const bevel = EXTRUDE_BEVEL;
+  const R = c.radius;
+  const ht = c.halfThickness - bevel;
+  const shape = new THREE.Shape();
+  shape.moveTo(Math.cos(a0) * (R + ht), Math.sin(a0) * (R + ht));
+  shape.absarc(0, 0, R + ht, a0, a1, false);
+  shape.absarc(Math.cos(a1) * R, Math.sin(a1) * R, ht, a1, a1 + Math.PI, false);
+  shape.absarc(0, 0, R - ht, a1, a0, true);
+  shape.absarc(Math.cos(a0) * R, Math.sin(a0) * R, ht, a0 + Math.PI, a0 + 2 * Math.PI, false);
+  const depth = top - bottom - 2 * bevel;
+  const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
+  // Extrusion runs along +z; stand it up (y' = -z, z' = y) so its top face sits at `top`.
+  geo.rotateX(Math.PI / 2);
+  geo.translate(c.cx, top - bevel, c.cz);
+  return toonMesh(geo, color);
+}
+
 /** A cover piece's mesh, standing on the ground at `baseY` and reaching down to the map's base. */
-function coverMesh(c: CoverDef, baseY: number): THREE.Mesh {
+function coverMesh(c: CoverDef, baseY: number): THREE.Object3D {
   const color = COVER_COLORS[c.kind];
   const top = baseY + c.height;
   if (c.kind === "pillar") {
@@ -109,24 +178,26 @@ function coverMesh(c: CoverDef, baseY: number): THREE.Mesh {
     return mesh;
   }
   if (c.kind === "arc") {
-    // Plan-view outline (shape y is world z): an arc band with round ends, extruded and bevelled.
-    const bevel = EXTRUDE_BEVEL;
-    const R = c.radius;
-    const ht = c.halfThickness - bevel;
-    const a0 = c.startAngle;
-    const a1 = c.endAngle;
-    const shape = new THREE.Shape();
-    shape.moveTo(Math.cos(a0) * (R + ht), Math.sin(a0) * (R + ht));
-    shape.absarc(0, 0, R + ht, a0, a1, false);
-    shape.absarc(Math.cos(a1) * R, Math.sin(a1) * R, ht, a1, a1 + Math.PI, false);
-    shape.absarc(0, 0, R - ht, a1, a0, true);
-    shape.absarc(Math.cos(a0) * R, Math.sin(a0) * R, ht, a0 + Math.PI, a0 + 2 * Math.PI, false);
-    const depth = top - BASE_Y - 2 * bevel;
-    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3 });
-    // Extrusion runs along +z; stand it up (y' = -z, z' = y) so its top face sits at `top`.
-    geo.rotateX(Math.PI / 2);
-    geo.translate(c.cx, top - bevel, c.cz);
-    return toonMesh(geo, color);
+    if (!c.openings?.length) return arcSpanMesh(c, c.startAngle, c.endAngle, BASE_Y, top, color);
+    // Spans along the arc in radians from its start; each opening's angle is wrapped into the arc.
+    const span = c.endAngle - c.startAngle;
+    const group = new THREE.Group();
+    const gaps = c.openings.map((o) => {
+      const rel = ((((o.center - c.startAngle) % TAU) + TAU) % TAU);
+      const half = o.halfWidth / c.radius;
+      return { from: rel - half, to: rel + half, clearance: o.clearance };
+    });
+    for (const sp of pieceSpans(0, span, gaps)) {
+      const bottom = sp.clearance === null ? BASE_Y : baseY + sp.clearance;
+      group.add(arcSpanMesh(c, c.startAngle + sp.from, c.startAngle + sp.to, bottom, top, color));
+    }
+    return group;
+  }
+  if (c.openings?.length) {
+    const group = boxSpans({ halfLength: c.halfX, halfDepth: c.halfZ, height: c.height, baseY, openings: c.openings, bevel: c.cornerRadius, segments: 4, color });
+    group.position.set(c.x, 0, c.z);
+    group.rotation.y = -c.angle;
+    return group;
   }
   const size = [c.halfX * 2, top - BASE_Y, c.halfZ * 2] as const;
   const radius = Math.min(c.cornerRadius, ...size.map((v) => v / 2.01));
@@ -176,6 +247,13 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
 
     for (const w of map.walls) {
       const baseY = groundHeight(map, w.x, w.z);
+      if (w.openings?.length) {
+        const spans = boxSpans({ halfLength: w.halfLength, halfDepth: w.halfThickness, height: w.height, baseY, openings: w.openings, bevel: BEVEL, segments: 3, color: WALL_COLOR });
+        spans.position.set(w.x, 0, w.z);
+        spans.rotation.y = -w.angle;
+        group.add(spans);
+        continue;
+      }
       const size = [w.halfLength * 2, w.height, w.halfThickness * 2] as const;
       const radius = Math.min(BEVEL, ...size.map((s) => s / 2.01));
       const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), WALL_COLOR);
