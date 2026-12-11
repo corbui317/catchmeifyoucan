@@ -17,6 +17,7 @@ import {
   chatTextFromMessage,
   chaserViewLagMs,
   clampRoundSeconds,
+  PICKUP_NAMES,
   PICKUP_TYPES,
   oddsToWeights,
   parseOddsMessage,
@@ -39,8 +40,6 @@ import { GameState, PadState, Player } from "./state";
 
 /** Inputs queued per player beyond this are dropped oldest-first, bounding input latency. */
 const MAX_QUEUE = 8;
-
-const ODDS_NAMES: Record<string, string> = { doubleJump: "double jump", glide: "glide", invulnerable: "invulnerability", pistol: "pistol" };
 
 /** One game room: lobby, then rounds of tag. Inputs in, authoritative state out. */
 export class GameRoom extends Room<GameState> {
@@ -84,7 +83,7 @@ export class GameRoom extends Room<GameState> {
       const after = setOdd(before, change.type, change.percent);
       if (PICKUP_TYPES.every((t) => after[t] === before[t])) return;
       PICKUP_TYPES.forEach((t, i) => (this.state.odds[i] = after[t]));
-      this.announce(client, `set ${ODDS_NAMES[change.type]} to ${after[change.type]}%`);
+      this.announce(client, `set ${PICKUP_NAMES[change.type].toLowerCase()} to ${after[change.type]}%`);
     });
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();

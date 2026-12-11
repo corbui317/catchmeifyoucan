@@ -1,6 +1,5 @@
 import type { Room } from "colyseus.js";
-import { MAPS, MAX_ROUND_SECONDS, MIN_ROUND_SECONDS, PICKUP_TYPES } from "@catchme/shared";
-import { ODDS_LABELS } from "./dashboard-rules";
+import { MAPS, MAX_ROUND_SECONDS, MIN_ROUND_SECONDS, PICKUP_NAMES, PICKUP_TYPES } from "@catchme/shared";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -26,7 +25,7 @@ export function setupDashboard(room: Room) {
     <label>Round length (s) <input type="number" id="dashlen" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" /></label>
     <label><input type="checkbox" id="dashpower" /> Power-ups and items</label>
     <h3>Pickup odds <span id="dashtotal"></span></h3>
-    <div id="dashodds">${PICKUP_TYPES.map((t) => `<label>${esc(ODDS_LABELS[t])} <input type="range" min="0" max="100" step="1" data-t="${t}" /> <output data-o="${t}"></output></label>`).join("")}</div>`;
+    <div id="dashodds">${PICKUP_TYPES.map((t) => `<label>${esc(PICKUP_NAMES[t])} <input type="range" min="0" max="100" step="1" data-t="${t}" /> <output data-o="${t}"></output></label>`).join("")}</div>`;
   const q = <T extends HTMLElement>(sel: string) => el.querySelector<T>(sel)!;
   const map = q<HTMLSelectElement>("#dashmap");
   const len = q<HTMLInputElement>("#dashlen");

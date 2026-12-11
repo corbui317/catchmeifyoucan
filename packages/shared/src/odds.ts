@@ -48,3 +48,6 @@ export function parseOddsMessage(m: unknown): { type: PickupType; percent: numbe
   if (typeof msg.percent !== "number" || !Number.isFinite(msg.percent)) return undefined;
   return { type: msg.type as PickupType, percent: msg.percent };
 }
+
+/** Display name of each pickup type, shared by the dashboard and the chat announcements. */
+export const PICKUP_NAMES: Record<PickupType, string> = { doubleJump: "Double jump", glide: "Glide", invulnerable: "Invulnerability", pistol: "Pistol" };
