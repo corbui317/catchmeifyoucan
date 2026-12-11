@@ -2,6 +2,7 @@ import { TICK_DT, TUNING } from "./config";
 import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
+import { grappleSeconds, grappleTarget } from "./grapple";
 import { rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
@@ -22,6 +23,8 @@ export type RoundEvent =
    * (`wasted`). The pistol is spent either way.
    */
   | { type: "shot"; shooterId: string; from: Vec3; to: Vec3; hitId?: string; wasted?: boolean }
+  /** A grapple fired: where the line ended, and whether it latched (`hit`, which spends the grapple and starts the pull). */
+  | { type: "grapple"; playerId: string; from: Vec3; to: Vec3; hit: boolean }
   | { type: "ended"; winner: RoundWinner };
 
 interface Pos {
@@ -308,8 +311,13 @@ export class Round {
       if (input.use) this.useHeld.add(id);
       else this.useHeld.delete(id);
       const me = this.states.get(id);
-      if (!me || !input.use || wasHeld || this.items.get(id) !== "pistol") continue;
+      const item = this.items.get(id);
+      if (!me || !input.use || wasHeld || !item) continue;
       if (this.caught.has(id) || me.stun > 1e-9 || (this.phase === "headstart" && id === this.chaserId)) continue;
+      if (item === "grapple") {
+        this.fireGrapple(id, me, input, events);
+        continue;
+      }
       this.items.delete(id);
       const ray = shotRay(me, me, input);
       const lag = lagTicksFor(lagMsOf(id));
@@ -336,6 +344,27 @@ export class Round {
         events.push({ type: "shot", shooterId: id, from: ray.origin, to, ...(hitId ? { hitId } : {}) });
       }
     }
+  }
+
+  /**
+   * Fire the grapple along the shooter's crosshair. It can't be used while climbing. A miss keeps the
+   * item; a hit spends it and starts the pull (ending any dive or slide).
+   */
+  private fireGrapple(id: string, me: PlayerState, input: PlayerInput, events: RoundEvent[]) {
+    if (me.climb > 0 || me.grapple > 1e-9) return;
+    const ray = shotRay(me, me, input);
+    const target = grappleTarget(this.map, ray);
+    if (!target) {
+      const to = { x: ray.origin.x + ray.dir.x * TUNING.grappleRange, y: ray.origin.y + ray.dir.y * TUNING.grappleRange, z: ray.origin.z + ray.dir.z * TUNING.grappleRange };
+      events.push({ type: "grapple", playerId: id, from: ray.origin, to, hit: false });
+      return;
+    }
+    this.items.delete(id);
+    Object.assign(me, {
+      grapple: grappleSeconds(me, target.land), grappleX: target.land.x, grappleY: target.land.y, grappleZ: target.land.z,
+      dive: 0, diveTimer: 0, slide: 0, slideTimer: 0, slideBlend: 0, vy: 0,
+    });
+    events.push({ type: "grapple", playerId: id, from: ray.origin, to: target.hit, hit: true });
   }
 
   /** Knock a player down for the pistol stun time. A climber is knocked off the ladder on the next sim step. */

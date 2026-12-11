@@ -27,6 +27,11 @@ export class Player extends Schema {
   ladderCooldown = 0;
   /** Seconds left knocked down by a pistol hit. */
   stun = 0;
+  /** Seconds left in a grapple pull, and where it pulls the feet to. */
+  grapple = 0;
+  grappleX = 0;
+  grappleY = 0;
+  grappleZ = 0;
   /** Active power-up type ("" for none) and seconds left on it. */
   powerUp = "";
   powerUpLeft = 0;
@@ -52,7 +57,7 @@ defineTypes(Player, {
   dive: "number", diveTimer: "number", diveCooldown: "number",
   slide: "number", slideTimer: "number", slideBlend: "number", slideCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
-  doubleJump: "number", glide: "number", invulnerable: "number", airJumpUsed: "number", jumpHeld: "number", climb: "number", ladderCooldown: "number", stun: "number",
+  doubleJump: "number", glide: "number", invulnerable: "number", airJumpUsed: "number", jumpHeld: "number", climb: "number", ladderCooldown: "number", stun: "number", grapple: "number", grappleX: "number", grappleY: "number", grappleZ: "number",
   powerUp: "string", powerUpLeft: "number", item: "string",
   lastSeq: "number",
   nickname: "string",

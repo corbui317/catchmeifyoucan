@@ -21,7 +21,7 @@ export function staminaRing(role: string, phase: string, caught: boolean, stamin
 }
 
 /** The colour of each power-up on its pad and on the player who holds it. */
-export const POWER_UP_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e, pistol: 0xff7a45 };
+export const POWER_UP_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e, pistol: 0xff7a45, grapple: 0x2ec4b6 };
 
 /** Short icon text for each power-up, shown inside its HUD ring. */
 export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒", glide: "🪂", invulnerable: "🛡" };
@@ -39,10 +39,10 @@ export function powerUpRing(
 }
 
 /** Short icon text for each item, shown in the item slot. */
-export const ITEM_LABELS: Record<string, string> = { pistol: "🔫" };
+export const ITEM_LABELS: Record<string, string> = { pistol: "🔫", grapple: "🪝" };
 
 /** Items that are aimed with the camera crosshair. */
-const AIMED_ITEMS: ReadonlySet<string> = new Set(["pistol"]);
+const AIMED_ITEMS: ReadonlySet<string> = new Set(["pistol", "grapple"]);
 
 /** The item slot, bottom-right: shown to its owner in play, empty or full. Caught runners lose their item, so it hides. */
 export function itemSlot(role: string, phase: string, caught: boolean, item: string): { visible: boolean; item: string } {
