@@ -8,7 +8,7 @@ function fakeEngine() {
   const calls: string[] = [];
   const rec = (name: string) => () => void calls.push(name);
   const engine = {
-    footstep: rec("footstep"), dive: rec("dive"), slide: rec("slide"), catchSound: rec("catch"),
+    footstep: rec("footstep"), dive: rec("dive"), slide: rec("slide"), catchSound: rec("catch"), ladderRung: rec("rung"),
     countdown: rec("countdown"), heartbeat: rec("heartbeat"), pickup: rec("pickup"), padRefill: rec("padRefill"),
   } as unknown as AudioEngine;
   return { engine, calls };
@@ -66,5 +66,21 @@ describe("audio director pads", () => {
     expect(calls).toEqual(["pickup"]);
     frame(true);
     expect(calls).toEqual(["pickup", "padRefill"]);
+  });
+});
+
+describe("audio director ladders", () => {
+  it("knocks on a rung for every stretch climbed, with no footsteps", () => {
+    const { engine, calls } = fakeEngine();
+    const director = new AudioDirector(engine);
+    for (let n = 0; n <= 30; n++) {
+      const p: AudioPlayer = { pos: { x: 3, y: n * 0.1, z: 5 }, role: "runner", caught: false, dive: 0, slide: 0, climb: 1 };
+      director.update({ map: MAP_1, now: n / 30, phase: "running", headstartLeft: 0, myId: "me", myDive: 0, mySlide: 0, players: new Map([["me", p]]) });
+    }
+    // 3 units climbed at one knock per 0.6.
+    const rungs = calls.filter((c) => c === "rung").length;
+    expect(rungs).toBeGreaterThanOrEqual(4);
+    expect(rungs).toBeLessThanOrEqual(5);
+    expect(calls).not.toContain("footstep");
   });
 });

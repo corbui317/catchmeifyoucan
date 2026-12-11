@@ -192,6 +192,8 @@ export class GameRoom extends Room<GameState> {
       p.slideTimer = 0;
       p.slideBlend = 0;
       p.slideCooldown = 0;
+      p.climb = 0;
+      p.ladderCooldown = 0;
       p.vy = 0;
       p.stamina = TUNING.staminaMax;
       p.powerUp = "";

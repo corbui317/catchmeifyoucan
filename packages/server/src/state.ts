@@ -19,8 +19,12 @@ export class Player extends Schema {
   faceZ = -1;
   speedMul = 1;
   doubleJump = 0;
+  glide = 0;
+  invulnerable = 0;
   airJumpUsed = 0;
   jumpHeld = 0;
+  climb = 0;
+  ladderCooldown = 0;
   /** Active power-up type ("" for none) and seconds left on it. */
   powerUp = "";
   powerUpLeft = 0;
@@ -44,7 +48,7 @@ defineTypes(Player, {
   dive: "number", diveTimer: "number", diveCooldown: "number",
   slide: "number", slideTimer: "number", slideBlend: "number", slideCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
-  doubleJump: "number", airJumpUsed: "number", jumpHeld: "number",
+  doubleJump: "number", glide: "number", invulnerable: "number", airJumpUsed: "number", jumpHeld: "number", climb: "number", ladderCooldown: "number",
   powerUp: "string", powerUpLeft: "number",
   lastSeq: "number",
   nickname: "string",
