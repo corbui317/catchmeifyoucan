@@ -11,6 +11,10 @@ export class Player extends Schema {
   dive = 0;
   diveTimer = 0;
   diveCooldown = 0;
+  slide = 0;
+  slideTimer = 0;
+  slideBlend = 0;
+  slideCooldown = 0;
   faceX = 0;
   faceZ = -1;
   speedMul = 1;
@@ -38,6 +42,7 @@ defineTypes(Player, {
   x: "number", y: "number", z: "number", vy: "number",
   stamina: "number", sprintRest: "number",
   dive: "number", diveTimer: "number", diveCooldown: "number",
+  slide: "number", slideTimer: "number", slideBlend: "number", slideCooldown: "number",
   faceX: "number", faceZ: "number", speedMul: "number",
   doubleJump: "number", airJumpUsed: "number", jumpHeld: "number",
   powerUp: "string", powerUpLeft: "number",

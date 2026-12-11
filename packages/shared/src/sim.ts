@@ -1,5 +1,5 @@
-import { TICK_DT, TUNING } from "./config";
-import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfWall, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
+import { PLAYER_SCALE, TICK_DT, TUNING } from "./config";
+import { MAP_1, groundHeight, groundHeightUnderBody, pushInsideBorder, pushOffHighGround, pushOutOfMapCover, pushOutOfMapWalls, surfaceHeight, type MapDef, type PlanPoint, type SpawnPoint } from "./map";
 
 export { TICK_DT, TICK_RATE, TUNING } from "./config";
 
@@ -8,7 +8,7 @@ export const MOVE_SPEED = TUNING.moveSpeed;
 export const ARENA_HALF_SIZE = TUNING.arenaHalfSize;
 
 /** Collision radius of a player in plan view. */
-export const PLAYER_RADIUS = 0.5;
+export const PLAYER_RADIUS = 0.5 * PLAYER_SCALE;
 
 /** Highest ledge a player can walk up in one tick. Taller ledges (ring edges, ramp flanks) block. */
 export const MAX_STEP_UP = 0.5;
@@ -22,6 +22,7 @@ export interface PlayerInput {
   sprint: boolean;
   jump: boolean;
   dive: boolean;
+  slide: boolean;
 }
 
 export const DIVE_NONE = 0;
@@ -43,6 +44,14 @@ export interface PlayerState {
   diveTimer: number;
   /** Seconds until another dive may start. */
   diveCooldown: number;
+  /** 1 while sliding, else 0. */
+  slide: number;
+  /** Seconds left in the slide at sprint speed. */
+  slideTimer: number;
+  /** Seconds left easing from slide speed back to the player's input speed. */
+  slideBlend: number;
+  /** Seconds until another slide may start. */
+  slideCooldown: number;
   /** Unit facing direction on the ground plane (last non-zero move input). */
   faceX: number;
   faceZ: number;
@@ -58,11 +67,11 @@ export interface PlayerState {
 
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
-  "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "faceX", "faceZ", "speedMul",
+  "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
   "doubleJump", "airJumpUsed", "jumpHeld",
 ] as const satisfies readonly (keyof PlayerState)[];
 
-export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
+export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
 
 /** A player standing on the ground at a spawn point. */
 export function spawnState(p: SpawnPoint, map: MapDef = MAP_1): PlayerState {
@@ -74,6 +83,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     x: 0, y: 0, z: 0, vy: 0,
     stamina: TUNING.staminaMax, sprintRest: 0,
     dive: DIVE_NONE, diveTimer: 0, diveCooldown: 0,
+    slide: 0, slideTimer: 0, slideBlend: 0, slideCooldown: 0,
     faceX: 0, faceZ: -1,
     speedMul: 1,
     doubleJump: 0, airJumpUsed: 0, jumpHeld: 0,
@@ -102,22 +112,23 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
     sprint: input?.sprint === true,
     jump: input?.jump === true,
     dive: input?.dive === true,
+    slide: input?.slide === true,
   };
 }
 
-/** Keep a position inside the arena boundary and out of walls. */
-function resolve(map: MapDef, x: number, z: number): PlanPoint {
+/** Keep a position inside the arena boundary and out of the pieces that block a body at feet height `y`. */
+function resolve(map: MapDef, x: number, z: number, y: number): PlanPoint {
   let p = { x, z };
   for (let pass = 0; pass < 2; pass++) {
-    for (const wall of map.walls) p = pushOutOfWall(wall, p.x, p.z, PLAYER_RADIUS);
-    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS);
+    p = pushOutOfMapWalls(map, p.x, p.z, PLAYER_RADIUS, y);
+    p = pushOutOfMapCover(map, p.x, p.z, PLAYER_RADIUS, y);
   }
   return pushInsideBorder(map, p.x, p.z, PLAYER_RADIUS);
 }
 
 /**
  * Advance one player by `dt` seconds on `map`. Pure: returns a new state.
- * Walls and the boundary push the player out (so they slide along them); ledges higher than
+ * Walls and cover with a walkable top only block a body whose feet are below the top; a body above lands and stands on it, and walking off an edge is a fall. Walls and the boundary push the player out (so they slide along them); ledges higher than
  * MAX_STEP_UP anywhere under the player's body (not just its center) block the move on the blocked axis only. `y` is the feet height: it follows the
  * ground while grounded and is a ballistic arc while jumping.
  */
@@ -131,14 +142,26 @@ export function stepPlayer(
   const s: PlayerState = { ...state };
   const T = TUNING;
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
-  const grounded = s.vy <= 0 && s.y <= groundHeight(map, s.x, s.z) + EPS;
+  const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z) + EPS;
 
   // --- dive phases ---
   if (s.dive === DIVE_NONE) {
     s.diveCooldown = Math.max(0, s.diveCooldown - dt);
-    if (i.dive && grounded && s.diveCooldown <= EPS) {
+    if (i.dive && grounded && s.slide === 0 && s.diveCooldown <= EPS) {
       s.dive = DIVE_LUNGE;
       s.diveTimer = T.diveLungeTime;
+    }
+  }
+
+  // --- slide: only out of a sprint (moving, stamina left) on the ground ---
+  if (s.slide === 0) {
+    s.slideCooldown = Math.max(0, s.slideCooldown - dt);
+    if (i.slide && i.sprint && wantsMove && s.stamina > 0 && grounded && s.dive === DIVE_NONE && s.slideCooldown <= EPS) {
+      const len = Math.hypot(i.moveX, i.moveZ);
+      s.faceX = i.moveX / len;
+      s.faceZ = i.moveZ / len;
+      s.slide = 1;
+      s.slideTimer = T.slideTime;
     }
   }
 
@@ -162,23 +185,50 @@ export function stepPlayer(
       s.diveTimer = 0;
       s.diveCooldown = T.diveCooldown;
     }
-  } else if (wantsMove) {
-    sprinting = i.sprint && s.stamina > 0;
-    const speed = T.moveSpeed * s.speedMul * (sprinting ? T.sprintMultiplier : 1);
-    const len = Math.hypot(i.moveX, i.moveZ);
-    vx = i.moveX * speed;
-    vz = i.moveZ * speed;
-    s.faceX = i.moveX / len;
-    s.faceZ = i.moveZ / len;
+  } else if (s.slide === 1) {
+    // Straight along the facing at sprint speed; steering resumes in the blend afterwards.
+    sprinting = true;
+    const speed = T.moveSpeed * s.speedMul * T.sprintMultiplier;
+    vx = s.faceX * speed;
+    vz = s.faceZ * speed;
+    s.slideTimer -= dt;
+    if (s.slideTimer <= EPS) {
+      s.slide = 0;
+      s.slideTimer = 0;
+      s.slideBlend = T.slideBlendTime;
+      s.slideCooldown = T.slideCooldown;
+    }
+  } else {
+    let dirX = s.faceX;
+    let dirZ = s.faceZ;
+    let speed = 0;
+    if (wantsMove) {
+      sprinting = i.sprint && s.stamina > 0;
+      const len0 = Math.hypot(i.moveX, i.moveZ); // stick deflection scales speed
+      speed = T.moveSpeed * s.speedMul * (sprinting ? T.sprintMultiplier : 1) * Math.min(1, len0);
+      const len = Math.hypot(i.moveX, i.moveZ);
+      dirX = i.moveX / len;
+      dirZ = i.moveZ / len;
+      s.faceX = dirX;
+      s.faceZ = dirZ;
+    }
+    if (s.slideBlend > 0) {
+      // Ease from slide speed to what the input asks for, so ending a slide never jolts.
+      const k = Math.min(1, s.slideBlend / T.slideBlendTime);
+      speed = speed + (T.moveSpeed * s.speedMul * T.sprintMultiplier - speed) * k;
+      s.slideBlend = Math.max(0, s.slideBlend - dt);
+    }
+    vx = dirX * speed;
+    vz = dirZ * speed;
   }
   const attempt = (mx: number, mz: number): PlanPoint | null => {
-    const p = resolve(map, s.x + mx, s.z + mz);
+    const p = resolve(map, s.x + mx, s.z + mz, s.y);
     return groundHeightUnderBody(map, p.x, p.z, PLAYER_RADIUS) - s.y > MAX_STEP_UP ? null : p;
   };
-  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z);
+  const moved = attempt(vx * dt, vz * dt) ?? attempt(vx * dt, 0) ?? attempt(0, vz * dt) ?? resolve(map, s.x, s.z, s.y);
   // A body left beside a cliff or ramp flank (after dropping off its side) is eased back out of it.
   const eased = pushOffHighGround(map, moved.x, moved.z, s.y, PLAYER_RADIUS, MAX_STEP_UP);
-  const settled = resolve(map, eased.x, eased.z);
+  const settled = resolve(map, eased.x, eased.z, s.y);
   s.x = settled.x;
   s.z = settled.z;
 
@@ -194,8 +244,8 @@ export function stepPlayer(
   }
 
   // --- vertical ---
-  const ground = groundHeight(map, s.x, s.z);
-  const jumping = i.jump && grounded && s.dive === DIVE_NONE;
+  const ground = surfaceHeight(map, s.x, s.z);
+  const jumping = i.jump && grounded && s.dive === DIVE_NONE && s.slide === 0;
   // A second, full jump in the air: needs the power-up and a fresh press, once per airtime.
   const airJump = !jumping && !grounded && i.jump && !s.jumpHeld && s.doubleJump > 0 && s.airJumpUsed === 0 && s.dive === DIVE_NONE;
   if (jumping) s.vy = T.jumpVelocity;

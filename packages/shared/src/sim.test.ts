@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIVE_GROUND, DIVE_LUNGE, DIVE_NONE, NO_INPUT, SnapshotBuffer, TICK_DT, TICK_RATE, TUNING, Predictor,
   createPlayerState, sanitizeInput, stepPlayer, type PlayerInput, type PlayerState,
-  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
+  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, PLAYER_SCALE, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
 } from "./index";
 
 const inp = (o: Partial<PlayerInput> = {}): PlayerInput => ({ ...NO_INPUT, ...o });
@@ -187,6 +187,69 @@ describe("dive", () => {
   it("cannot start in mid-air", () => {
     const air = stepPlayer(createPlayerState(), inp({ jump: true }));
     expect(stepPlayer(air, inp({ dive: true })).dive).toBe(DIVE_NONE);
+  });
+});
+
+describe("slide", () => {
+  const sprinting = (o: Partial<PlayerState> = {}) => createPlayerState({ faceX: 1, faceZ: 0, ...o });
+  const step = (s: PlayerState, i: PlayerInput) => stepPlayer(s, i, TICK_DT, OPEN);
+  const go = { moveX: 1, sprint: true, slide: true };
+  const sprintSpeed = TUNING.moveSpeed * TUNING.sprintMultiplier;
+
+  it("starts only while sprinting and moving", () => {
+    expect(step(sprinting(), inp({ ...go, sprint: false })).slide).toBe(0);
+    expect(step(sprinting(), inp({ ...go, moveX: 0 })).slide).toBe(0);
+    expect(step(sprinting(), inp(go)).slide).toBe(1);
+  });
+  it("needs stamina and the ground", () => {
+    expect(step(sprinting({ stamina: 0 }), inp(go)).slide).toBe(0);
+    const air = step(sprinting(), inp({ jump: true }));
+    expect(step(air, inp(go)).slide).toBe(0);
+  });
+  it("keeps sprint speed for about 0.7 s and drains stamina at the sprint rate", () => {
+    const ticks = secs(TUNING.slideTime);
+    const s = run(sprinting(), ticks, go);
+    expect(s.x).toBeCloseTo(sprintSpeed * ticks * TICK_DT, 5);
+    expect(s.stamina).toBeCloseTo(1 - TUNING.staminaDrainPerSec * ticks * TICK_DT, 5);
+    expect(s.slide).toBe(0);
+  });
+  it("cannot jump or dive mid-slide", () => {
+    const s = run(sprinting(), 3, go);
+    const n = step(s, inp({ ...go, jump: true, dive: true }));
+    expect(n.y).toBe(0);
+    expect(n.dive).toBe(DIVE_NONE);
+  });
+  it("blends back to run speed without a jump in speed", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    const speeds: number[] = [];
+    for (let n = 0; n < secs(TUNING.slideBlendTime) + 2; n++) {
+      const before = s.x;
+      s = step(s, inp({ moveX: 1 }));
+      speeds.push((s.x - before) / TICK_DT);
+    }
+    expect(speeds[0]).toBeLessThanOrEqual(sprintSpeed + 1e-6);
+    for (let n = 1; n < speeds.length; n++) expect(speeds[n - 1]! - speeds[n]!).toBeLessThan(sprintSpeed / 3);
+    expect(speeds.at(-1)).toBeCloseTo(TUNING.moveSpeed, 5);
+  });
+  it("continues into a sprint when sprint is still held", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    s = run(s, secs(TUNING.slideBlendTime) + 1, { moveX: 1, sprint: true });
+    const before = s.x;
+    s = step(s, inp({ moveX: 1, sprint: true }));
+    expect((s.x - before) / TICK_DT).toBeCloseTo(sprintSpeed, 5);
+  });
+  it("has a 1 s cooldown after it ends", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    expect(s.slide).toBe(0);
+    expect(step(s, inp(go)).slide).toBe(0);
+    s = run(s, secs(TUNING.slideCooldown) - 2, { moveX: 1, sprint: true });
+    expect(step(s, inp(go)).slide).toBe(0);
+    s = step(s, inp({ moveX: 1, sprint: true }));
+    expect(step(s, inp(go)).slide).toBe(1);
+  });
+  it("works for the chaser's speed multiplier too", () => {
+    const s = run(sprinting({ speedMul: TUNING.chaserSpeedMultiplier }), 3, go);
+    expect(s.x).toBeCloseTo(sprintSpeed * TUNING.chaserSpeedMultiplier * 3 * TICK_DT, 5);
   });
 });
 
@@ -442,9 +505,11 @@ describe("body-aware ledges", () => {
     }
   });
 
-  it("keeps player radius and catch distance unchanged", () => {
-    expect(PLAYER_RADIUS).toBe(0.5);
-    expect(TUNING.catchMargin).toBe(0.3);
+  it("scales player radius, catch margin and catch height by one size scale", () => {
+    expect(PLAYER_SCALE).toBe(1.5);
+    expect(PLAYER_RADIUS).toBe(0.5 * PLAYER_SCALE);
+    expect(TUNING.catchMargin).toBeCloseTo(0.3 * PLAYER_SCALE);
+    expect(TUNING.catchHeight).toBeCloseTo(1.5 * PLAYER_SCALE);
   });
 });
 
@@ -578,5 +643,75 @@ describe("Map 2 cover and border collision", () => {
       const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2);
       expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
     }
+  });
+});
+
+describe("height-aware collision", () => {
+  const BOX_TOP = 3;
+  const withPieces = (walkable: boolean): MapDef => ({
+    ...OPEN,
+    id: "heights",
+    // A wall along z at x = 5 (4 long, 1 thick), and a pillar at (0, -10).
+    walls: [{ x: 5, z: 0, angle: Math.PI / 2, halfLength: 2, halfThickness: 0.5, height: BOX_TOP, walkableTop: walkable }],
+    cover: [{ kind: "pillar", x: 0, z: -10, radius: 1, height: BOX_TOP, walkableTop: walkable }],
+  });
+  const at = (x: number, y: number, z: number) => createPlayerState({ x, y, z });
+
+  it("blocks a body below the top of a piece", () => {
+    const s = run(at(0, 0, 0), secs(2), { moveX: 1 }, withPieces(true));
+    expect(s.x).toBeCloseTo(5 - 0.5 - PLAYER_RADIUS, 2);
+    const p = run(at(0, 0, -3), secs(2), { moveZ: -1 }, withPieces(true));
+    expect(p.z).toBeCloseTo(-10 + 1 + PLAYER_RADIUS, 2);
+  });
+
+  it("does not block a body above the top, which lands and stands on it", () => {
+    const map = withPieces(true);
+    let s = at(3, BOX_TOP + 2, 0);
+    s = run(s, secs(1), { moveX: 1 }, map);
+    expect(s.x).toBeGreaterThan(5);
+    s = run(s, secs(1), {}, map);
+    expect(s.x).toBeGreaterThan(4.9);
+    if (Math.abs(s.x - 5) <= 0.5) {
+      expect(s.y).toBeCloseTo(BOX_TOP, 6);
+      expect(s.vy).toBe(0);
+    }
+  });
+
+  it("stands on a top while its center is over it", () => {
+    const map = withPieces(true);
+    const s = run(at(5, BOX_TOP + 1, 0), secs(2), {}, map);
+    expect(s.y).toBe(BOX_TOP);
+    expect(run(s, secs(0.2), { moveZ: 1 }, map).y).toBe(BOX_TOP);
+  });
+
+  it("drops off an edge and falls to the ground with no damage", () => {
+    const map = withPieces(true);
+    const start = at(5, BOX_TOP, 0);
+    const s = run(start, secs(2), { moveZ: 1 }, map);
+    expect(s.z).toBeGreaterThan(2.5);
+    expect(s.y).toBe(0);
+    expect(s.vy).toBe(0);
+  });
+
+  it("blocks at any height when the top is not walkable", () => {
+    const s = run(at(0, BOX_TOP + 2, 0), secs(1), { moveX: 1 }, withPieces(false));
+    expect(s.x).toBeLessThan(5 - 0.5);
+  });
+
+  it("agrees with a predictor replay (the sim is shared, deterministic)", () => {
+    const map = withPieces(true);
+    const a = run(at(3, BOX_TOP + 2, 0), secs(3), { moveX: 1 }, map);
+    const b = run(at(3, BOX_TOP + 2, 0), secs(3), { moveX: 1 }, map);
+    expect(a).toEqual(b);
+  });
+
+  it("jumping from beside a tall piece does not climb it", () => {
+    const s = run(at(4.0, 0, 0), secs(2), { moveX: 1, jump: true }, withPieces(true));
+    expect(s.x).toBeLessThan(5);
+  });
+
+  it("accepts openings in map data without changing collision", () => {
+    const map: MapDef = { ...OPEN, walls: [{ x: 5, z: 0, angle: Math.PI / 2, halfLength: 2, halfThickness: 0.5, height: 3, openings: [{ center: 0, halfWidth: 1, clearance: 1 }] }] };
+    expect(run(at(0, 0, 0), secs(2), { moveX: 1 }, map).x).toBeLessThan(5);
   });
 });

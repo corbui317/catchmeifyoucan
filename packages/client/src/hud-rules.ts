@@ -49,7 +49,7 @@ export function showCharacter(role: string, phase: string): boolean {
 /** The corner hint: how to capture the mouse until it is captured, then the controls. */
 export function controlsHint(mouseCaptured: boolean): string {
   return mouseCaptured
-    ? "WASD move, Shift sprint, Space jump, E dive"
+    ? "WASD move, Shift sprint, Space jump, E dive, C slide"
     : "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
 }
 

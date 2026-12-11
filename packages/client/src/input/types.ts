@@ -9,6 +9,7 @@ export interface InputFrame {
   sprint: boolean;
   jump: boolean;
   dive: boolean;
+  slide: boolean;
   quickChat: boolean;
   /** -1 previous, 0 none, 1 next. */
   spectateCycle: -1 | 0 | 1;
@@ -22,6 +23,7 @@ export const EMPTY_FRAME: InputFrame = {
   sprint: false,
   jump: false,
   dive: false,
+  slide: false,
   quickChat: false,
   spectateCycle: 0,
 };
