@@ -12,6 +12,8 @@ export interface KeyboardMouseState {
   /** Accumulated mouse movement in pixels since the last read. */
   mouseDX: number;
   mouseDY: number;
+  /** Left mouse button is down while the pointer is captured. */
+  useDown?: boolean;
 }
 
 /** Raw gamepad state, as a subset of the browser Gamepad shape. */
@@ -49,6 +51,7 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
     jump: k("Space") === 1,
     dive: k("KeyE", "ControlLeft") === 1,
     slide: k("KeyC") === 1,
+    use: s.useDown === true,
     quickChat: k("KeyV") === 1,
     spectateCycle: (k("KeyX") - k("KeyZ")) as -1 | 0 | 1,
   };
@@ -57,7 +60,7 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
 /**
  * Standard-mapping gamepad (Xbox and PlayStation pads both report this layout in browsers):
  * left stick move, right stick look, south button (A / Cross) jump, east (B / Circle) dive,
- * left stick click or L3 sprint, right stick click (R3) slide, Y / Triangle quick-chat, bumpers cycle spectate.
+ * left stick click or L3 sprint, right stick click (R3) slide, right bumper (also next spectate target) use item, Y / Triangle quick-chat, bumpers cycle spectate.
  * `dt` is the time since the last read, used to turn stick deflection into a look delta.
  */
 export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
@@ -75,6 +78,7 @@ export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
     jump: btn(0),
     dive: btn(1) || btn(7),
     slide: btn(11),
+    use: btn(5),
     quickChat: btn(3),
     spectateCycle: btn(5) ? 1 : btn(4) ? -1 : 0,
   };
@@ -92,6 +96,7 @@ export function mergeFrames(frames: readonly Partial<InputFrame>[]): InputFrame 
     out.jump ||= f.jump ?? false;
     out.dive ||= f.dive ?? false;
     out.slide ||= f.slide ?? false;
+    out.use ||= f.use ?? false;
     out.quickChat ||= f.quickChat ?? false;
     if (f.spectateCycle) out.spectateCycle = f.spectateCycle;
   }

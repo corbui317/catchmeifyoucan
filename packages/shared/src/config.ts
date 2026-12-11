@@ -79,6 +79,13 @@ export const TUNING = {
   /** Upward speed when jumping off a ladder (units/s). */
   ladderJumpOffVelocity: 4,
 
+  /** Pistol: hitscan range, stun and knockdown length, and the height of the body a shot can hit (units, seconds). */
+  pistolRange: 40,
+  pistolStunSeconds: 2,
+  pistolHitHeight: 1.2 * PLAYER_SCALE,
+  /** Height above a player's feet that a shot starts from: the orbit camera's pivot, which the crosshair ray passes through. */
+  aimOriginHeight: 1.5 * PLAYER_SCALE,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 

@@ -109,6 +109,14 @@ export class AudioEngine {
     this.burst(t, 0.12, 0.5 * gain, 1200, 300, 0.7);
   }
 
+  /** A pistol shot: a sharp crack over a short low thump. */
+  pistol(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.12, 0.9 * gain, 3500, 500, 0.5);
+    this.tone(180, t, 0.14, 0.7 * gain, "square", this.sfxGain, 50);
+  }
+
   /** A pad was taken: a quick rising chirp. */
   pickup(gain = 1) {
     if (!this.ctx || gain < 0.01) return;

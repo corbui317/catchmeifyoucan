@@ -8,4 +8,5 @@ export * from "./round";
 export * from "./chat";
 export * from "./scoring";
 export * from "./pickups";
+export * from "./pistol";
 export * from "./ladder";

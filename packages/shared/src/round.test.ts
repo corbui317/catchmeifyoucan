@@ -278,7 +278,7 @@ describe("pickup pads", () => {
     onPad(r, "r1");
     const events = r.step(NONE);
     expect(r.phase).toBe("headstart");
-    expect(events).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, power: "doubleJump" });
+    expect(events).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, kind: "doubleJump" });
     expect(r.states.get("r1")!.doubleJump).toBe(1);
     expect(r.powerUps.get("r1")).toEqual({ type: "doubleJump", left: TUNING.doubleJumpSeconds });
     expect(r.pickups.pads[0]!.full).toBe(false);
@@ -287,7 +287,7 @@ describe("pickup pads", () => {
   it("lets the chaser take pickups too", () => {
     const r = padRound();
     onPad(r, "c");
-    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "c", padIndex: 0, power: "doubleJump" });
+    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "c", padIndex: 0, kind: "doubleJump" });
     expect(r.states.get("c")!.doubleJump).toBe(1);
   });
 
@@ -296,7 +296,7 @@ describe("pickup pads", () => {
     onPad(r, "r1", { ...pad, x: pad.x + 1 });
     onPad(r, "r2", { ...pad, x: pad.x + 0.2 });
     const picks = r.step(NONE).filter((e) => e.type === "pickup");
-    expect(picks).toEqual([{ type: "pickup", playerId: "r2", padIndex: 0, power: "doubleJump" }]);
+    expect(picks).toEqual([{ type: "pickup", playerId: "r2", padIndex: 0, kind: "doubleJump" }]);
     expect(r.states.get("r1")!.doubleJump).toBe(0);
   });
 
@@ -336,18 +336,18 @@ describe("pickup pads", () => {
   });
 
   it("gives glide or invulnerability by the roll, one power-up at a time", () => {
-    const r = padRound(["r1"], { rng: () => 0.5 });
+    const r = padRound(["r1"], { rng: () => 0.5, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
     onPad(r, "r1");
-    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, power: "glide" });
+    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, kind: "glide" });
     expect(r.states.get("r1")!.glide).toBe(1);
     expect(r.powerUps.get("r1")).toEqual({ type: "glide", left: TUNING.glideSeconds });
-    const r2 = padRound(["r1"], { rng: () => 0.9 });
+    const r2 = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
     onPad(r2, "r1");
     r2.step(NONE);
     expect(r2.states.get("r1")!.invulnerable).toBe(1);
     expect(r2.powerUps.get("r1")).toEqual({ type: "invulnerable", left: TUNING.invulnerableSeconds });
     // Replacing invulnerability with glide switches the flags.
-    const r3 = padRound(["r1"], { rng: () => 0.9 });
+    const r3 = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
     onPad(r3, "r1");
     r3.step(NONE);
     r3.pickups.pads[1]!.kind = "glide";
@@ -357,7 +357,7 @@ describe("pickup pads", () => {
   });
 
   it("invulnerability lasts 6 s and then wears off", () => {
-    const r = padRound(["r1"], { rng: () => 0.9 });
+    const r = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
     onPad(r, "r1");
     r.step(NONE);
     Object.assign(r.states.get("r1")!, { x: 0, z: -14 });
@@ -368,7 +368,7 @@ describe("pickup pads", () => {
   });
 
   it("an invulnerable runner can't be caught until it wears off", () => {
-    const r = padRound(["r1", "r2"], { rng: () => 0.9 });
+    const r = padRound(["r1", "r2"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
     onPad(r, "r1");
     r.step(NONE);
     skipHeadStart(r);
