@@ -250,7 +250,7 @@ async function main() {
       const speed = r.last && dt > 0 ? Math.hypot(pos.x - r.last.x, pos.z - r.last.z) / dt : 0;
       // Dust uses the own player's predicted speed: the rendered one includes easing of server corrections.
       const dustSpeed = id === myId ? own.horizontalSpeed() : speed;
-      const airborne = pos.y - surfaceHeight(currentMap, pos.x, pos.z) > 0.15;
+      const airborne = pos.y - surfaceHeight(currentMap, pos.x, pos.z, pos.y) > 0.15;
       if (r.last) {
         r.last.x = pos.x;
         r.last.y = pos.y;

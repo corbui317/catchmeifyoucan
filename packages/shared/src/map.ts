@@ -35,7 +35,9 @@ export interface RampDef {
 /**
  * A gap cut into the bottom of a solid piece: from the ground up to `clearance` high, over
  * `halfWidth` either side of `center`. `center` is the distance along the piece's length from its
- * middle (walls, blocks) or an angle in radians (arcs). Data only for now; no collision uses it yet.
+ * middle (walls, blocks) or an absolute angle in radians around the arc's circle (arcs); `halfWidth`
+ * is always in world units (along the arc for arcs). Only a sliding body passes, and only while its
+ * center is within `halfWidth` of `center` and its feet are under `clearance`; see `inOpening`.
  */
 export interface OpeningDef {
   center: number;
@@ -330,11 +332,66 @@ export function wallTop(map: MapDef, wall: WallDef): number {
   return groundHeight(map, wall.x, wall.z) + wall.height;
 }
 
-/** Push a circle out of every wall of the map that blocks a body at `feetY` (any height if omitted). */
-export function pushOutOfMapWalls(map: MapDef, x: number, z: number, radius: number, feetY?: number): PlanPoint {
+/**
+ * Position of (x, z) along a piece's length from `center` of an opening: world units for walls
+ * and blocks, arc length for arcs.
+ */
+function offsetAlong(piece: WallDef | CoverDef, center: number, x: number, z: number): number {
+  if (!("kind" in piece)) return toFrame(piece, x, z).u - center;
+  if (piece.kind === "block") return toFrame(piece, x, z).u - center;
+  if (piece.kind === "arc") {
+    const d = Math.atan2(z - piece.cz, x - piece.cx) - center;
+    return ((((d + Math.PI) % TAU) + TAU) % TAU - Math.PI) * piece.radius;
+  }
+  return Infinity;
+}
+
+/**
+ * Whether a body at (x, z) with feet at `feetY` is lined up with an opening of `piece` (whose ground
+ * is at `baseY`): its center is within the opening's half width and its feet are below the
+ * opening's clearance. `feetY` omitted means "any height". Only a sliding body gets through.
+ */
+export function inOpening(piece: WallDef | CoverDef, baseY: number, x: number, z: number, feetY?: number): boolean {
+  if (!piece.openings) return false;
+  for (const o of piece.openings) {
+    if (feetY !== undefined && feetY - baseY >= o.clearance) continue;
+    if (Math.abs(offsetAlong(piece, o.center, x, z)) <= o.halfWidth) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a body (circle at x/z, `radius`, feet at `feetY`) overlaps a piece of the map right where
+ * it has an opening: the places a slide must not stop in.
+ */
+export function underOpening(map: MapDef, x: number, z: number, radius: number, feetY: number): boolean {
+  for (const wall of map.walls) {
+    if (!wall.openings) continue;
+    const q = pushOutOfWall(wall, x, z, radius);
+    if ((q.x !== x || q.z !== z) && inOpening(wall, wallTop(map, wall) - wall.height, x, z, feetY)) return true;
+  }
+  for (const { piece, bounds, top } of coverIndex(map)) {
+    if (!piece.openings) continue;
+    const reach = bounds.radius + radius;
+    const dx = x - bounds.x;
+    const dz = z - bounds.z;
+    if (dx * dx + dz * dz >= reach * reach) continue;
+    if (distanceToCover(piece, x, z) < radius && inOpening(piece, top - piece.height, x, z, feetY)) return true;
+  }
+  return false;
+}
+
+/**
+ * Push a circle out of every wall of the map that blocks a body at `feetY` (any height if omitted).
+ * A `sliding` body lined up with an opening passes through it.
+ */
+export function pushOutOfMapWalls(map: MapDef, x: number, z: number, radius: number, feetY?: number, sliding = false): PlanPoint {
   let p = { x, z };
   for (const wall of map.walls) {
-    if (blocksAtHeight(wallTop(map, wall), wall.walkableTop, feetY)) p = pushOutOfWall(wall, p.x, p.z, radius);
+    const top = wallTop(map, wall);
+    if (!blocksAtHeight(top, wall.walkableTop, feetY)) continue;
+    if (sliding && inOpening(wall, top - wall.height, p.x, p.z, feetY)) continue;
+    p = pushOutOfWall(wall, p.x, p.z, radius);
   }
   return p;
 }
@@ -343,31 +400,37 @@ export function pushOutOfMapWalls(map: MapDef, x: number, z: number, radius: num
  * Height of what a body standing at (x, z) rests on: the terrain, or the walkable top of a wall or
  * cover piece whose footprint contains (x, z), whichever is higher.
  */
-export function surfaceHeight(map: MapDef, x: number, z: number): number {
+export function surfaceHeight(map: MapDef, x: number, z: number, feetY?: number): number {
   let y = groundHeight(map, x, z);
+  // A body below a piece's top, lined up with one of its openings, is under the roof, not on it.
+  const under = (piece: WallDef | CoverDef, top: number) =>
+    feetY !== undefined && feetY < top - TOP_TOLERANCE && inOpening(piece, top - piece.height, x, z, feetY);
   for (const wall of map.walls) {
     if (!wall.walkableTop) continue;
     const { u, v } = toFrame(wall, x, z);
-    if (Math.abs(u) <= wall.halfLength && Math.abs(v) <= wall.halfThickness) y = Math.max(y, wallTop(map, wall));
+    const top = wallTop(map, wall);
+    if (Math.abs(u) <= wall.halfLength && Math.abs(v) <= wall.halfThickness && !under(wall, top)) y = Math.max(y, top);
   }
   for (const { piece, bounds, top } of coverIndex(map)) {
     if (!piece.walkableTop || top <= y) continue;
     const dx = x - bounds.x;
     const dz = z - bounds.z;
     if (dx * dx + dz * dz > bounds.radius * bounds.radius) continue;
-    if (distanceToCover(piece, x, z) < 0) y = top;
+    if (distanceToCover(piece, x, z) < 0 && !under(piece, top)) y = top;
   }
   return y;
 }
 
 /**
  * Push a circle out of every piece of the map's cover it overlaps (only those that block a body at
- * `feetY`, or all of them if omitted); distant pieces cost one distance check.
+ * `feetY`, or all of them if omitted); distant pieces cost one distance check. A `sliding` body
+ * lined up with an opening passes through it.
  */
-export function pushOutOfMapCover(map: MapDef, x: number, z: number, radius: number, feetY?: number): PlanPoint {
+export function pushOutOfMapCover(map: MapDef, x: number, z: number, radius: number, feetY?: number, sliding = false): PlanPoint {
   let p = { x, z };
   for (const { piece, bounds, top } of coverIndex(map)) {
     if (!blocksAtHeight(top, piece.walkableTop, feetY)) continue;
+    if (sliding && piece.openings && inOpening(piece, top - piece.height, p.x, p.z, feetY)) continue;
     const reach = bounds.radius + radius;
     const dx = p.x - bounds.x;
     const dz = p.z - bounds.z;
@@ -439,6 +502,10 @@ export function runnerSpawns(map: MapDef, count: number): SpawnPoint[] {
 
 const TAU = Math.PI * 2;
 
+/** Openings are about 2 units wide at the bigger body size, and only a sliding body fits under the clearance. */
+const OPENING_HALF_WIDTH = 1.25;
+const OPENING_CLEARANCE = 1;
+
 /** Map 1: a symmetrical bowl. Center ring is lowest; four ramps up to each ring, offset 45° apart. */
 function buildBowlMap(): MapDef {
   const ringEdges = [12, 20, 28];
@@ -487,6 +554,8 @@ function buildBowlMap(): MapDef {
         halfThickness: 0.5,
         height: 2,
         walkableTop: true,
+        // A slide-only gap in the middle of every other wall (four per ring, the two rings offset).
+        ...((k + (spec.radius === 16 ? 0 : 1)) % 2 === 0 ? { openings: [{ center: 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] } : {}),
       });
     }
   }
@@ -551,6 +620,7 @@ function buildTerracedBowlMap(): MapDef {
   const random = seededRandom(20261209);
   const cover: CoverDef[] = [];
   let n = 0;
+  const seen = { arc: 0, block: 0 };
   lines.forEach((line, li) => {
     for (let k = 0; k < line.count; k++) {
       const polar = (TAU * (k + (li % 2 ? 0.5 : 0))) / line.count + (random() - 0.5) * 0.08;
@@ -558,13 +628,15 @@ function buildTerracedBowlMap(): MapDef {
       const x = Math.cos(polar) * r;
       const z = Math.sin(polar) * r;
       const kind = kinds[n++ % kinds.length]!;
+      // Every other arc, and every other block, gets a slide-only gap in its middle, so they are spread evenly.
+      const gap = kind !== "pillar" && seen[kind]++ % 2 === 0 ? { openings: [{ center: kind === "arc" ? polar : 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] } : {};
       if (kind === "pillar") {
         cover.push({ kind, x, z, radius: 1.3 + random() * 0.6, height: 4, walkableTop: true });
       } else if (kind === "arc") {
         const span = (7 + random() * 3) / r; // 7-10 units of wall
-        cover.push({ kind, cx: 0, cz: 0, radius: r, startAngle: polar - span / 2, endAngle: polar + span / 2, halfThickness: 0.6, height: 3.5, walkableTop: true });
+        cover.push({ kind, cx: 0, cz: 0, radius: r, startAngle: polar - span / 2, endAngle: polar + span / 2, halfThickness: 0.6, height: 3.5, walkableTop: true, ...gap });
       } else {
-        cover.push({ kind, x, z, angle: random() * Math.PI, halfX: 2 + random(), halfZ: 1.5 + random() * 0.5, cornerRadius: 0.8, height: 3.5, walkableTop: true });
+        cover.push({ kind, x, z, angle: random() * Math.PI, halfX: 2 + random(), halfZ: 1.5 + random() * 0.5, cornerRadius: 0.8, height: 3.5, walkableTop: true, ...gap });
       }
     }
   });
