@@ -2,6 +2,9 @@
  * All movement tuning lives here. Server and client import the same values,
  * so a tweak changes both at once. Distances are world units, times seconds.
  */
+/** One size scale for every player-sized quantity: collision radius, catch reach and height, model, camera. */
+export const PLAYER_SCALE = 1.5;
+
 export const TUNING = {
   /** Server tick rate in Hz. Simulation always advances in steps of 1 / tickRate. */
   tickRate: 30,
@@ -44,9 +47,9 @@ export const TUNING = {
   /** Seconds the chaser is frozen at the start of a round while runners scatter. */
   headStartSeconds: 5,
   /** Extra reach (units) added to touching distance so near misses still count for the chaser. */
-  catchMargin: 0.3,
+  catchMargin: 0.3 * PLAYER_SCALE,
   /** Max height difference (units) between feet for a touch to count. */
-  catchHeight: 1.5,
+  catchHeight: 1.5 * PLAYER_SCALE,
   /** Lag compensation never rewinds runners further back than this (ms). */
   lagCompCapMs: 250,
 

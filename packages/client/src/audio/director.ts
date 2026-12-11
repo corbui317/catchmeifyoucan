@@ -1,4 +1,4 @@
-import { groundHeight, type MapDef } from "@catchme/shared";
+import { surfaceHeight, type MapDef } from "@catchme/shared";
 import type { AudioEngine } from "./engine";
 import { StepTracker, heartbeatInterval, positionalGain } from "./mix";
 
@@ -54,7 +54,7 @@ export class AudioDirector {
         this.tracks.set(id, t);
       }
       const gain = positionalGain(dist(p));
-      const grounded = Math.abs(p.pos.y - groundHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
+      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
       const dive = id === f.myId ? f.myDive : p.dive;
       const slide = id === f.myId ? f.mySlide : p.slide;
       if (!p.caught && dive === 0 && slide === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);

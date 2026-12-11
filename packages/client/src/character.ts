@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Hat } from "@catchme/shared";
+import { PLAYER_SCALE, type Hat } from "@catchme/shared";
 import type { Pose } from "./pose";
 import type { CharacterVisual } from "./character-provider";
 import { toonGradient } from "./toon";
@@ -9,7 +9,7 @@ const CHASER_RED = 0xff2200;
 const OUTLINE = 0x1a1a24;
 const HIPS = 0.3;
 /** Uniform size of the whole model. Tuned so every pose (except knock-down) fits inside the collision circle. */
-export const MODEL_SCALE = 0.56;
+export const MODEL_SCALE = 0.56 * PLAYER_SCALE;
 /** Top of the head in model units (hips plus the head's center and radius), before scaling. */
 const HEAD_TOP = HIPS + 0.6 + 0.25;
 /** Height of the standing character above its feet, hat excluded, in world units. */
