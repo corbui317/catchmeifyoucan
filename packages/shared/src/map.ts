@@ -43,6 +43,20 @@ export interface OpeningDef {
   clearance: number;
 }
 
+/**
+ * A ladder up the face of a piece with a walkable top. (`x`, `z`) is the point on the face the
+ * ladder is centered on; `angle` is the direction the face looks (from the piece toward a player
+ * standing at the foot); `width` is the rail-to-rail width. A climber goes from `baseY` to `topY`.
+ */
+export interface LadderDef {
+  x: number;
+  z: number;
+  angle: number;
+  width: number;
+  baseY: number;
+  topY: number;
+}
+
 /** Fields every solid piece (wall or cover) can carry. */
 export interface SolidPieceDef {
   /**
@@ -156,6 +170,8 @@ export interface MapDef {
   walls: WallDef[];
   /** Round cover (pillars, curved walls, rounded blocks) on flat ground. */
   cover?: CoverDef[];
+  /** Ladders up the walkable tops of cover pieces. Omit for none. */
+  ladders?: LadderDef[];
   /** Radius of the arena boundary; the last ring ends here. */
   outerRadius: number;
   /** Ring wall at the boundary. Without one the boundary is still solid, just not drawn. */
@@ -175,7 +191,7 @@ export interface PadRing {
 }
 
 /** Ground height at (x, z). Ramps take precedence over the ring they sit on. */
-export function groundHeight(map: MapDef, x: number, z: number): number {
+export function groundHeight(map: Pick<MapDef, "rings" | "ramps">, x: number, z: number): number {
   for (const r of map.ramps) {
     const dx = x - r.x;
     const dz = z - r.z;
@@ -439,6 +455,50 @@ export function runnerSpawns(map: MapDef, count: number): SpawnPoint[] {
 
 const TAU = Math.PI * 2;
 
+/**
+ * A ladder up the face of a cover piece, on the side facing `towardAngle` (a direction in the x/z
+ * plane): the side of a block nearest that direction, the radial side of an arc, the facing side of
+ * a pillar. It runs from the ground at its foot to the piece's top.
+ */
+export function ladderOnCover(map: Pick<MapDef, "rings" | "ramps">, piece: CoverDef, towardAngle: number, width: number): LadderDef {
+  const bounds = coverBounds(piece);
+  let angle = towardAngle;
+  let inside: PlanPoint = { x: bounds.x, z: bounds.z };
+  if (piece.kind === "block") {
+    // Snap to the nearest of the block's four face directions.
+    let best = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const a = piece.angle + (k * Math.PI) / 2;
+      const diff = Math.abs(Math.atan2(Math.sin(a - towardAngle), Math.cos(a - towardAngle)));
+      if (diff < best) {
+        best = diff;
+        angle = a;
+      }
+    }
+  } else if (piece.kind === "arc") {
+    const mid = (piece.startAngle + piece.endAngle) / 2;
+    inside = { x: piece.cx + Math.cos(mid) * piece.radius, z: piece.cz + Math.sin(mid) * piece.radius };
+    // The side of the arc facing the way the radial normal points, closest to `towardAngle`.
+    const radial = Math.atan2(Math.sin(mid), Math.cos(mid));
+    angle = Math.cos(radial - towardAngle) >= 0 ? radial : radial + Math.PI;
+  }
+  // March out from a point inside the piece along the face direction to its surface.
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  let lo = 0;
+  let hi = bounds.radius + 3;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (distanceToCover(piece, inside.x + dx * mid, inside.z + dz * mid) < 0) lo = mid;
+    else hi = mid;
+  }
+  const x = inside.x + dx * lo;
+  const z = inside.z + dz * lo;
+  const baseY = groundHeight(map, x, z);
+  const top = groundHeight(map, bounds.x, bounds.z) + piece.height;
+  return { x, z, angle, width, baseY, topY: top };
+}
+
 /** Map 1: a symmetrical bowl. Center ring is lowest; four ramps up to each ring, offset 45° apart. */
 function buildBowlMap(): MapDef {
   const ringEdges = [12, 20, 28];
@@ -548,6 +608,9 @@ function buildTerracedBowlMap(): MapDef {
     { radius: 111, count: 25 },
   ];
   const kinds = ["pillar", "arc", "block"] as const;
+  /** Every 4th piece gets a ladder, on the side facing the arena center. */
+  const LADDER_EVERY = 4;
+  const LADDER_WIDTH = 1.4;
   const random = seededRandom(20261209);
   const cover: CoverDef[] = [];
   let n = 0;
@@ -577,6 +640,11 @@ function buildTerracedBowlMap(): MapDef {
     ramps: [],
     walls: [],
     cover,
+    ladders: cover.flatMap((piece, i) => {
+      if (i % LADDER_EVERY !== 0) return [];
+      const at = coverBounds(piece);
+      return [ladderOnCover({ rings, ramps: [] }, piece, Math.atan2(-at.z, -at.x), LADDER_WIDTH)];
+    }),
     outerRadius: 120,
     border: { innerRadius: 120, thickness: 1.5, height: 6 },
     runnerSpawnRadius: 117.5,

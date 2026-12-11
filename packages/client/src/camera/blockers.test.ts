@@ -122,7 +122,7 @@ describe("round cover shapes", () => {
   });
 
   it("builds every Map 2 cover piece, the border and the terrain into mapBlockers", () => {
-    expect(mapBlockers(MAP_2).length).toBe(2 + MAP_2.cover!.length);
+    expect(mapBlockers(MAP_2).length).toBe(2 + MAP_2.cover!.length + MAP_2.ladders!.length);
   });
 });
 
@@ -137,5 +137,30 @@ describe("Map 2 slopes", () => {
   });
   it("blocks a camera pushed horizontally into the rising ground", () => {
     expect(g.hit({ x: 38, y: 1.2, z: 0 }, unit(1, 0, 0), 10, R)).not.toBeNull();
+  });
+});
+
+describe("ladders and roofs", () => {
+  const ladder = MAP_2.ladders![0]!;
+  const n = { x: Math.cos(ladder.angle), z: Math.sin(ladder.angle) };
+  const mid = ladder.baseY + 1.5;
+  it("blocks the camera in front of a ladder rather than inside its rungs", () => {
+    const b = mapBlockers(MAP_2);
+    // From beside the ladder, looking along the face's normal into it.
+    const from = { x: ladder.x + n.x * 4, y: mid, z: ladder.z + n.z * 4 };
+    const d = clampCameraDistance(from, unit(-n.x, 0, -n.z), 6, b, R);
+    expect(d).toBeLessThan(4);
+  });
+  it("lets the camera pass beside the ladder's rails", () => {
+    const b = mapBlockers({ ...MAP_2, cover: [] });
+    const side = { x: -n.z, z: n.x };
+    const from = { x: ladder.x + n.x * 1 + side.x * 2, y: mid, z: ladder.z + n.z * 1 + side.z * 2 };
+    expect(clampCameraDistance(from, unit(side.x, 0, side.z), 3, b.filter((_, i) => i >= 2), R)).toBe(3);
+  });
+  it("keeps the camera above a roof when looking down at it from outside", () => {
+    const piece = MAP_2.cover![0]!;
+    const at = { x: (piece as { x?: number }).x ?? 0, z: (piece as { z?: number }).z ?? 0 };
+    const b = coverBlocker(piece, 0);
+    expect(b.hit({ x: at.x, y: piece.height - 0.2, z: at.z }, unit(0, 1, 0), 3, R)).not.toBeNull();
   });
 });
