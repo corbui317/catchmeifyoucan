@@ -28,6 +28,7 @@ export class CartoonCharacter implements CharacterVisual {
   private readonly cue = new ChaserCue(CHARACTER_HEIGHT);
   private lie = 0;
   private readonly pistol = buildPistol();
+  private readonly canister = buildCanister();
   private readonly grappleGun = buildGrappleGun();
 
   constructor(color: string, hat: Hat) {
@@ -70,6 +71,9 @@ export class CartoonCharacter implements CharacterVisual {
     this.pistol.position.set(0, -0.28, -0.05);
     this.pistol.visible = false;
     this.armR.add(this.pistol);
+    this.canister.position.set(0, -0.3, 0);
+    this.canister.visible = false;
+    this.armR.add(this.canister);
     this.grappleGun.position.set(0, -0.28, -0.05);
     this.grappleGun.visible = false;
     this.armR.add(this.grappleGun);
@@ -88,6 +92,7 @@ export class CartoonCharacter implements CharacterVisual {
 
   setHeldItem(item: string) {
     this.pistol.visible = item === "pistol";
+    this.canister.visible = item === "smoke";
     this.grappleGun.visible = item === "grapple";
   }
 
@@ -154,6 +159,17 @@ export class CartoonCharacter implements CharacterVisual {
   private buildHat(hat: Hat): THREE.Object3D | null {
     return buildHat(hat, (c) => this.mat(new THREE.Color(c)), (geo, grow) => this.outlineOf(geo, grow));
   }
+}
+
+/** A small smoke canister held in the hand, origin at its base (model units). */
+export function buildCanister(): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 10), new THREE.MeshToonMaterial({ color: 0x8a8f9c, gradientMap: toonGradient() }));
+  body.position.y = 0.1;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.05, 10), new THREE.MeshToonMaterial({ color: 0xd94a3d, gradientMap: toonGradient() }));
+  cap.position.y = 0.225;
+  g.add(body, cap);
+  return g;
 }
 
 /** A small toon pistol, origin at the grip, barrel pointing -z (model units). */

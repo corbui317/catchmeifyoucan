@@ -30,7 +30,7 @@ import {
   type PlayerState,
   type RoundEvent,
 } from "@catchme/shared";
-import { GameState, PadState, Player } from "./state";
+import { GameState, PadState, Player, SmokeState } from "./state";
 
 /** Inputs queued per player beyond this are dropped oldest-first, bounding input latency. */
 const MAX_QUEUE = 8;
@@ -202,6 +202,7 @@ export class GameRoom extends Room<GameState> {
       p.item = "";
     });
     this.state.pads.clear();
+    this.state.smokes.clear();
     for (const pad of this.round.pickups.pads) this.state.pads.push(new PadState());
     this.syncRound();
   }
@@ -215,6 +216,8 @@ export class GameRoom extends Room<GameState> {
       } else if (e.type === "shot") {
         // Everyone hears it and can draw the tracer; the server has already applied the stun.
         this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
+      } else if (e.type === "smoke") {
+        this.broadcast("smoke", { from: e.throwerId, at: e.at });
       } else if (e.type === "grapple") {
         this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
       } else if (e.type === "ended") {
@@ -253,6 +256,11 @@ export class GameRoom extends Room<GameState> {
       p.powerUpLeft = power?.left ?? 0;
       p.item = r.items.get(id) ?? "";
     }
+    while (this.state.smokes.length > r.smokes.length) this.state.smokes.pop();
+    r.smokes.forEach((c, i) => {
+      const out = this.state.smokes[i] ?? this.state.smokes[this.state.smokes.push(new SmokeState()) - 1]!;
+      Object.assign(out, c);
+    });
     r.pickups.pads.forEach((pad, i) => {
       const out = this.state.pads[i];
       if (out) Object.assign(out, pad);

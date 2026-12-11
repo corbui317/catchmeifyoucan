@@ -1,5 +1,5 @@
 /** Who sees which HUD element. Kept pure so the rules are testable. */
-import { POWER_UP_SECONDS, TUNING, type PowerUpType } from "@catchme/shared";
+import { POWER_UP_SECONDS, TUNING, inSmoke, type PowerUpType, type Vec3 } from "@catchme/shared";
 
 /** A round is on: the head start or the chase itself. */
 export const inRound = (phase: string) => phase === "headstart" || phase === "running";
@@ -21,7 +21,7 @@ export function staminaRing(role: string, phase: string, caught: boolean, stamin
 }
 
 /** The colour of each power-up on its pad and on the player who holds it. */
-export const POWER_UP_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e, pistol: 0xff7a45, grapple: 0x2ec4b6 };
+export const POWER_UP_COLORS: Record<string, number> = { doubleJump: 0xffd23f, glide: 0x4cc9f0, invulnerable: 0xb5179e, pistol: 0xff7a45, grapple: 0x2ec4b6, smoke: 0xb0b0bc };
 
 /** Short icon text for each power-up, shown inside its HUD ring. */
 export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒", glide: "🪂", invulnerable: "🛡" };
@@ -39,7 +39,7 @@ export function powerUpRing(
 }
 
 /** Short icon text for each item, shown in the item slot. */
-export const ITEM_LABELS: Record<string, string> = { pistol: "🔫", grapple: "🪝" };
+export const ITEM_LABELS: Record<string, string> = { pistol: "🔫", grapple: "🪝", smoke: "💨" };
 
 /** Items that are aimed with the camera crosshair. */
 const AIMED_ITEMS: ReadonlySet<string> = new Set(["pistol", "grapple"]);
@@ -115,22 +115,24 @@ export interface CompassRunner {
   color: string;
   x: number;
   z: number;
+  y?: number;
 }
 
 export interface CompassIcon extends CompassMark {
   color: string;
 }
 
-/** Icons to draw: free runners only, none unless the viewer is the chaser in a round. */
+/** Icons to draw: free runners only, none unless the viewer is the chaser in a round. A runner inside smoke is left off. */
 export function compassIcons(
   role: string,
   phase: string,
   yaw: number,
   chaser: { x: number; z: number },
   runners: CompassRunner[],
+  smokes: readonly Vec3[] = [],
 ): CompassIcon[] {
   if (!showCompass(role, phase)) return [];
   return runners
-    .filter((r) => r.role === "runner" && !r.caught)
+    .filter((r) => r.role === "runner" && !r.caught && !inSmoke(smokes, { x: r.x, y: r.y ?? 0, z: r.z }))
     .map((r) => ({ ...compassMark(yaw, chaser, r), color: r.color }));
 }

@@ -117,6 +117,14 @@ export class AudioEngine {
     this.tone(180, t, 0.14, 0.7 * gain, "square", this.sfxGain, 50);
   }
 
+  /** A smoke bomb bursting: a soft low thump and a long hiss. */
+  smoke(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(110, t, 0.2, 0.6 * gain, "sine", this.sfxGain, 50);
+    this.burst(t, 0.9, 0.45 * gain, 2500, 600, 0.6);
+  }
+
   /** A grapple fired: a spring twang and a rising whoosh as the pull starts. */
   grapple(gain = 1) {
     if (!this.ctx || gain < 0.01) return;

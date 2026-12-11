@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { ITEM_LABELS, itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -114,5 +114,19 @@ describe("power-up HUD", () => {
     expect(showCrosshair("runner", "running", true, "pistol")).toBe(false);
     expect(showCrosshair("spectator", "running", false, "pistol")).toBe(false);
     expect(showCrosshair("runner", "ended", false, "pistol")).toBe(false);
+  });
+  it("shows the smoke bomb in the slot but gives it no crosshair", () => {
+    expect(ITEM_LABELS.smoke).toBeTruthy();
+    expect(showCrosshair("runner", "running", false, "smoke")).toBe(false);
+  });
+  it("drops a runner inside smoke off the chaser's compass until they leave", () => {
+    const o = { x: 0, z: 0 };
+    const smokes = [{ x: 0, y: 0, z: -10 }];
+    const runners = [
+      { role: "runner", caught: false, color: "#f00", x: 0, z: -9, y: 0 },
+      { role: "runner", caught: false, color: "#0f0", x: 8, z: -9, y: 0 },
+    ];
+    expect(compassIcons("chaser", "running", 0, o, runners, smokes).map((i) => i.color)).toEqual(["#0f0"]);
+    expect(compassIcons("chaser", "running", 0, o, runners, []).map((i) => i.color)).toEqual(["#f00", "#0f0"]);
   });
 });

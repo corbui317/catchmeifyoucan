@@ -440,6 +440,18 @@ describe("power-ups and items switch", () => {
     expect(room.state.players.get(runnerId)!.item).toBe("");
   });
 
+  it("replicates smoke clouds to clients and clears them when the round ends", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    const round = (room as unknown as { round: { smokes: Array<{ x: number; y: number; z: number; left: number }>; removePlayer(id: string): unknown } }).round;
+    round.smokes.push({ x: 3, y: 0, z: 4, left: 8 });
+    await until(() => room.state.smokes.length === 1);
+    expect(room.state.smokes[0]!.x).toBe(3);
+    (room as unknown as { applyEvents(e: unknown): void }).applyEvents(round.removePlayer(room.state.chaserId));
+    await until(() => room.state.smokes.length === 0);
+  });
+
   it("puts a grapple in the item slot and syncs the pull when it fires", async () => {
     const { room, clients } = await roundRoom(3, 0.1);
     clients[0]!.send("start");

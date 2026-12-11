@@ -3,6 +3,7 @@ import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
 import { grappleSeconds, grappleTarget } from "./grapple";
+import { smokeLanding, type SmokeCloud } from "./smoke";
 import { pointAlong, rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
@@ -23,6 +24,8 @@ export type RoundEvent =
    * (`wasted`). The pistol is spent either way.
    */
   | { type: "shot"; shooterId: string; from: Vec3; to: Vec3; hitId?: string; wasted?: boolean }
+  /** A smoke bomb landed: where, thrown by whom. */
+  | { type: "smoke"; throwerId: string; at: Vec3 }
   /** A grapple fired: where the line ended, and whether it latched (`hit`, which spends the grapple and starts the pull). */
   | { type: "grapple"; playerId: string; from: Vec3; to: Vec3; hit: boolean }
   | { type: "ended"; winner: RoundWinner };
@@ -149,6 +152,8 @@ export class Round {
   readonly items = new Map<string, ItemType>();
   /** Players whose use button was down on their last input, so only a fresh press fires. */
   private readonly useHeld = new Set<string>();
+  /** Smoke clouds in play, each with the seconds it has left. */
+  readonly smokes: SmokeCloud[] = [];
 
   constructor(opts: RoundOptions) {
     this.map = opts.map ?? MAP_1;
@@ -198,6 +203,7 @@ export class Round {
     this.history.record(this.runnerPositions(this.inPlay));
     this.stepShots(inputs, events, (id) => lagMsById?.get(id) ?? (id === this.chaserId ? chaserLagMs : 0));
     this.stepPickups(events);
+    this.stepSmokes();
 
     if (this.phase === "headstart") {
       this.headstartLeft = Math.max(0, this.headstartLeft - TICK_DT);
@@ -273,6 +279,7 @@ export class Round {
     for (const id of [...this.powerUps.keys()]) this.clearPowerUp(id);
     this.items.clear();
     this.useHeld.clear();
+    this.smokes.length = 0;
     this.pickups.reset();
     this.winner = winner;
     events.push({ type: "ended", winner });
@@ -311,9 +318,20 @@ export class Round {
       if (input.use) this.useHeld.add(id);
       else this.useHeld.delete(id);
       const me = this.states.get(id);
+      if (!me) continue;
       const item = this.items.get(id);
-      if (!me || !input.use || wasHeld || !item) continue;
-      if (this.caught.has(id) || me.stun > 1e-9 || (this.phase === "headstart" && id === this.chaserId)) continue;
+      const able = !this.caught.has(id) && me.stun <= 1e-9 && !(this.phase === "headstart" && id === this.chaserId);
+      if (item === "smoke") {
+        // Hold shows the arc; letting go throws.
+        if (wasHeld && !input.use && able) {
+          this.items.delete(id);
+          const at = smokeLanding(this.map, me, me, input);
+          this.smokes.push({ ...at, left: TUNING.smokeSeconds });
+          events.push({ type: "smoke", throwerId: id, at });
+        }
+        continue;
+      }
+      if (!input.use || wasHeld || !item || !able) continue;
       if (item === "grapple") {
         this.fireGrapple(id, me, input, events);
         continue;
@@ -344,6 +362,12 @@ export class Round {
         events.push({ type: "shot", shooterId: id, from: ray.origin, to, ...(hitId ? { hitId } : {}) });
       }
     }
+  }
+
+  /** Count the clouds down and drop the ones that have run out. */
+  private stepSmokes() {
+    for (const c of this.smokes) c.left -= TICK_DT;
+    for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i]!.left <= 1e-9) this.smokes.splice(i, 1);
   }
 
   /**

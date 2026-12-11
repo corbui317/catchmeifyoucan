@@ -8,7 +8,7 @@ export const POWER_UP_TYPES = ["doubleJump", "glide", "invulnerable"] as const;
 export type PowerUpType = (typeof POWER_UP_TYPES)[number];
 
 /** Items go into the one item slot and are used when the player chooses. */
-export const ITEM_TYPES = ["pistol", "grapple"] as const;
+export const ITEM_TYPES = ["pistol", "grapple", "smoke"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** Everything a pad can hold. */
@@ -19,7 +19,7 @@ export const isItem = (kind: string): kind is ItemType => (ITEM_TYPES as readonl
 
 /** Relative chance of each pickup when a pad fills. A missing or 0 weight means it never rolls. */
 export type PickupOdds = Partial<Record<PickupType, number>>;
-export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1, glide: 1, invulnerable: 1, pistol: 1, grapple: 1 };
+export const DEFAULT_ODDS: Readonly<PickupOdds> = { doubleJump: 1, glide: 1, invulnerable: 1, pistol: 1, grapple: 1, smoke: 1 };
 
 /** How long each power-up lasts once taken (seconds). */
 export const POWER_UP_SECONDS: Readonly<Record<PowerUpType, number>> = {

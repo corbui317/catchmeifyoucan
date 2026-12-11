@@ -48,9 +48,9 @@ describe("rolling a pickup", () => {
     expect(rollPickup({ glide: 1 }, () => 0.5)).toBe("glide");
     expect(rollPickup({ invulnerable: 1 }, () => 0.5)).toBe("invulnerable");
   });
-  it("rolls all three power-ups, the pistol and the grapple from the default odds", () => {
-    const seen = [0.1, 0.3, 0.5, 0.7, 0.9].map((r) => rollPickup(DEFAULT_ODDS, () => r));
-    expect(seen).toEqual(["doubleJump", "glide", "invulnerable", "pistol", "grapple"]);
+  it("rolls all three power-ups, the pistol, the grapple and the smoke bomb from the default odds", () => {
+    const seen = [0.1, 0.25, 0.4, 0.55, 0.7, 0.9].map((r) => rollPickup(DEFAULT_ODDS, () => r));
+    expect(seen).toEqual(["doubleJump", "glide", "invulnerable", "pistol", "grapple", "smoke"]);
   });
 });
 
