@@ -128,7 +128,7 @@ Chosen to meet: runs in the browser, mobile later, real-time 3D, low latency, as
 ### Server requirements (estimates, to confirm with a load test)
 
 - 2+ CPU cores, 2 GB RAM free (4 GB comfortable), ~10 GB disk.
-- Wired ethernet and at least 10 Mbps steady upload. A full 8-player room was estimated at 1–2 Mbps; the load test (`npm run loadtest`, 8 bots, 60 s round, dev machine) measured about 0.35 Mbps upload, 2% of one core and 90 MB of memory, so the estimate is conservative.
+- Wired ethernet and at least 10 Mbps steady upload. A full 8-player room was estimated at 1–2 Mbps; the load test (`npm run loadtest`, 8 bots, 60 s round, dev machine) measured about 0.35 Mbps upload, 2% of one core and 90 MB of memory, so the estimate is conservative. With the new moves and pickups (bots also slide through openings, take pads and use the pistol, grapple and smoke) on Map 2 with 8 bots and a 60 s round, it measured about 0.60 Mbps upload, 5% of one core and 107 MB of memory: more than before, still well under the estimate.
 - Players within about 60 ms ping of the server. The tunnel adds roughly 10–30 ms.
 
 ## Scope

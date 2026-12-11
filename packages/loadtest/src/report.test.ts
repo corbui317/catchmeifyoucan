@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReport, formatReport } from "./report";
+import { buildReport, formatReport, sumActions } from "./report";
 
 const MB = 1024 * 1024;
 
@@ -29,5 +29,21 @@ describe("buildReport", () => {
     const base = buildReport({ bots: 8, samples, bytesToBots: 1_250_000, bytesFromBots: 0 });
     expect(formatReport(base)).toContain("within");
     expect(formatReport({ ...base, serverSentMbps: 3 })).toContain("ABOVE");
+  });
+
+  it("sums bot actions and prints them", () => {
+    const actions = sumActions([
+      { slides: 2, pickups: { pistol: 1 }, uses: { pistol: 1 } },
+      { slides: 3, pickups: { pistol: 1, smoke: 2 }, uses: {} },
+    ]);
+    expect(actions).toEqual({ slides: 5, pickups: { pistol: 2, smoke: 2 }, uses: { pistol: 1 } });
+    const text = formatReport(buildReport({ bots: 8, samples, bytesToBots: 1, bytesFromBots: 0, actions }));
+    expect(text).toContain("Slides        5");
+    expect(text).toContain("Picked up     pistol 2, smoke 2");
+    expect(text).toContain("Used          pistol 1");
+  });
+
+  it("prints no action lines when none were counted", () => {
+    expect(formatReport(buildReport({ bots: 8, samples, bytesToBots: 1, bytesFromBots: 0 }))).not.toContain("Slides");
   });
 });
