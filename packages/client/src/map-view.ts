@@ -92,7 +92,7 @@ function ringProfile(ring: RingDef, roundInner: boolean, roundOuter: boolean): T
   return pts;
 }
 
-/** A stretch of a piece's length: solid to the ground, or (`open`) a lintel from `clearance` up over a gap. */
+/** A stretch of a piece's length: solid to the ground (`clearance` null), or a lintel from `clearance` up over a gap. */
 export interface Span {
   from: number;
   to: number;

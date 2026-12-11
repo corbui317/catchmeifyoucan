@@ -294,6 +294,14 @@ describe("slide openings", () => {
     expect(stood).toBe(false);
     expect(s.x).toBeGreaterThan(10 + 0.5);
   });
+  it("stops extending after the cap even if still under an opening", () => {
+    // A slide aimed along the wall's length at the gap's edge-line never clears it in time.
+    const along = { ...WALLED, walls: [{ ...WALLED.walls[0]!, halfLength: 60, openings: [{ ...GAP, halfWidth: 50 }] }] };
+    let s = createPlayerState({ x: 10, z: -20, faceX: 0, faceZ: 1 });
+    // Inside the wall's footprint, lined up with the long gap: pushed out, so it ends within the cap.
+    for (let n = 0; n < secs(TUNING.slideTime + TUNING.slideMaxExtension + 0.5); n++) s = stepPlayer(s, inp({ moveZ: 1, sprint: true, slide: n === 0 }), TICK_DT, along);
+    expect(s.slide).toBe(0);
+  });
   it("does not extend a slide that ends in the open", () => {
     const s = run(from(0), secs(TUNING.slideTime), slideGo, WALLED);
     expect(s.slide).toBe(0);

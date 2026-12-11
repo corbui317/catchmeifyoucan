@@ -138,7 +138,9 @@ describe("openings", () => {
     for (const map of [MAP_1, MAP_2]) {
       const gaps = map.walls.filter((w) => w.openings?.length).length + (map.cover ?? []).filter((c) => c.openings?.length).length;
       expect(gaps).toBeGreaterThan(0);
-      expect(meshes(buildMapMeshes(map)).length).toBeGreaterThan(0);
+      const plain = { ...map, walls: map.walls.map((w) => ({ ...w, openings: undefined })), cover: (map.cover ?? []).map((c) => ({ ...c, openings: undefined })) } as MapDef;
+      // Each opening splits its piece in three (two solid ends and a lintel): two extra meshes.
+      expect(meshes(buildMapMeshes(map)).length - meshes(buildMapMeshes(plain)).length).toBe(gaps * 2 * 2);
     }
   });
 });
