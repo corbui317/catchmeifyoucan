@@ -2,6 +2,11 @@ import { Room, type Client } from "@colyseus/core";
 import {
   getMap,
   LOBBY_MAP,
+  LobbyPractice,
+  isItem,
+  powerUpFlags,
+  shotBlockedAt,
+  shotRay,
   lobbySpawn,
   isMapId,
   MAX_PLAYERS,
@@ -51,11 +56,14 @@ export class GameRoom extends Room<GameState> {
   private chatTimes = new Map<string, number[]>();
   /** Players who have been chaser in the current rotation cycle. */
   private chased = new Set<string>();
+  /** The lobby room's practice pad, power-ups and items; empty during a round. */
+  private practice = new LobbyPractice();
   /** Overridable in tests so they need not wait out the real head start. */
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
   onCreate() {
     this.setState(new GameState());
+    this.syncLobbyPads();
     // Reachable only by room id (the share link), never listed.
     this.setPrivate(true);
     this.onMessage("setRoundLength", (client, seconds: unknown) => {
@@ -126,6 +134,7 @@ export class GameRoom extends Room<GameState> {
     this.queues.delete(client.sessionId);
     this.rtt.delete(client.sessionId);
     this.chatTimes.delete(client.sessionId);
+    this.practice.remove(client.sessionId);
     if (this.round) this.applyEvents(this.round.removePlayer(client.sessionId));
     if (client.sessionId === this.state.hostId) {
       // Map preserves insertion order, so the first remaining player joined earliest.
@@ -150,6 +159,48 @@ export class GameRoom extends Room<GameState> {
       if (p.role === "spectator") p.role = "";
       p.powerUp = "";
       p.powerUpLeft = 0;
+      p.item = "";
+    });
+    this.practice.clear();
+    this.syncLobbyPads();
+  }
+
+  /** Show the lobby's practice pad in the synced state. */
+  private syncLobbyPads() {
+    this.state.pads.clear();
+    for (const pad of this.practice.pickups.pads) this.state.pads.push(Object.assign(new PadState(), pad));
+  }
+
+  /** Lobby practice: pads and pickups work as in a round, but nothing counts and the pistol only makes a harmless shot. */
+  private stepPractice(inputs: Map<string, PlayerInput>) {
+    const bodies = new Map<string, { x: number; y: number; z: number }>();
+    this.state.players.forEach((p, id) => bodies.set(id, p));
+    const { taken, expired } = this.practice.step(bodies);
+    for (const id of expired) {
+      const p = this.state.players.get(id);
+      if (p) Object.assign(p, powerUpFlags(undefined));
+    }
+    for (const t of taken) {
+      const p = this.state.players.get(t.playerId);
+      if (p && !isItem(t.kind)) Object.assign(p, powerUpFlags(t.kind));
+    }
+    for (const [id, input] of inputs) {
+      const p = this.state.players.get(id);
+      if (!p || !this.practice.use(id, input.use, "pistol")) continue;
+      const ray = shotRay(p, p, input);
+      const end = Math.min(shotBlockedAt(LOBBY_MAP, ray), TUNING.pistolRange);
+      const to = { x: ray.origin.x + ray.dir.x * end, y: ray.origin.y + ray.dir.y * end, z: ray.origin.z + ray.dir.z * end };
+      this.broadcast("shot", { from: id, a: ray.origin, b: to, hit: "", wasted: true });
+    }
+    this.state.players.forEach((p, id) => {
+      const power = this.practice.powerUps.get(id);
+      p.powerUp = power?.type ?? "";
+      p.powerUpLeft = power?.left ?? 0;
+      p.item = this.practice.items.get(id) ?? "";
+    });
+    this.practice.pickups.pads.forEach((pad, i) => {
+      const out = this.state.pads[i];
+      if (out) Object.assign(out, pad);
     });
   }
 
@@ -234,6 +285,7 @@ export class GameRoom extends Room<GameState> {
       p.powerUpLeft = 0;
       p.item = "";
     });
+    this.practice.clear();
     this.state.pads.clear();
     this.state.smokes.clear();
     for (const pad of this.round.pickups.pads) this.state.pads.push(new PadState());
@@ -319,6 +371,7 @@ export class GameRoom extends Room<GameState> {
       const events = round.step(inputs, lags.get(round.chaserId) ?? 0, lags);
       this.applyEvents(events);
     }
+    if (!this.inRoundPhase()) this.stepPractice(inputs);
     this.state.players.forEach((p, id) => {
       const input = inputs.get(id);
       if (!input) return;

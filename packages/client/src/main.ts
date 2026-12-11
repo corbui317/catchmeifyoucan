@@ -361,8 +361,8 @@ async function main() {
     }
     dust.update(dt);
     tracers.update(now / 1000);
-    const pads = (inRound(phase) ? Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) : []) as PadInfo[];
-    padView.update(pads, now / 1000, camera);
+    const pads = Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) as PadInfo[];
+    padView.update(pads, now / 1000, camera, inRound(phase) ? TUNING.padRefillSeconds : TUNING.lobbyPadRefillSeconds);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed

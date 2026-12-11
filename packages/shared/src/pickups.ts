@@ -70,7 +70,7 @@ const siteCache = new WeakMap<MapDef, readonly PadSite[]>();
 export function padSites(map: MapDef): readonly PadSite[] {
   const cached = siteCache.get(map);
   if (cached) return cached;
-  const sites: PadSite[] = [];
+  const sites: PadSite[] = (map.padSpots ?? []).map((s) => ({ x: s.x, y: groundHeight(map, s.x, s.z), z: s.z }));
   for (const ring of map.padPlan ?? []) {
     for (let k = 0; k < ring.count; k++) {
       const angle = ring.offset + (2 * Math.PI * k) / ring.count;
@@ -124,18 +124,27 @@ interface Body {
  */
 export class PickupField {
   readonly pads: Pad[];
+  /** Per pad: the next type to hold in cycling mode. */
+  private next: number[];
 
+  /**
+   * `cycle` makes every pad go through all the pickup types in order (ignoring `odds` and `rng`)
+   * instead of rolling, as in the lobby. `refillSeconds` is how long a taken pad stays empty.
+   */
   constructor(
     sites: readonly PadSite[],
     private odds: PickupOdds = DEFAULT_ODDS,
     private rng: () => number = Math.random,
+    private opts: { cycle?: boolean; refillSeconds?: number } = {},
   ) {
     this.pads = sites.map((s) => ({ ...s, full: false, refillLeft: 0, kind: "" as const }));
+    this.next = sites.map(() => 0);
     this.reset();
   }
 
-  /** Every pad full, each with a fresh roll. */
+  /** Every pad full, each with a fresh roll (cycling pads start over at the first type). */
   reset() {
+    this.next = this.pads.map(() => 0);
     for (const pad of this.pads) this.fill(pad);
   }
 
@@ -172,13 +181,18 @@ export class PickupField {
       taken.push({ playerId: best, padIndex, kind: pad.kind });
       pad.full = false;
       pad.kind = "";
-      pad.refillLeft = TUNING.padRefillSeconds;
+      pad.refillLeft = this.opts.refillSeconds ?? TUNING.padRefillSeconds;
     });
     return taken;
   }
 
   private fill(pad: Pad) {
-    const kind = rollPickup(this.odds, this.rng);
+    let kind: PickupType | undefined;
+    if (this.opts.cycle) {
+      const i = this.pads.indexOf(pad);
+      kind = PICKUP_TYPES[this.next[i]! % PICKUP_TYPES.length];
+      this.next[i] = (this.next[i]! + 1) % PICKUP_TYPES.length;
+    } else kind = rollPickup(this.odds, this.rng);
     pad.full = kind !== undefined;
     pad.kind = kind ?? "";
     pad.refillLeft = 0;
