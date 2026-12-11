@@ -1,7 +1,10 @@
 import { TUNING } from "./config";
-import { groundHeight, type MapDef } from "./map";
+import { surfaceHeight, type MapDef } from "./map";
+import { firstSolid, type Vec3 } from "./pistol";
 import type { PlayerInput } from "./sim";
-import type { Vec3 } from "./pistol";
+
+/** How far short of a wall a blocked throw lands. */
+const WALL_GAP = 0.3;
 
 /** A smoke cloud: where it sits on the ground and the seconds it has left. */
 export interface SmokeCloud extends Vec3 {
@@ -11,7 +14,8 @@ export interface SmokeCloud extends Vec3 {
 /**
  * Where a smoke bomb thrown by a player standing at `feet` lands. It goes along the crosshair: where the
  * aim ray meets the ground if that is within `smokeThrowRange`, else the full range straight out. Aiming
- * at the ground near you drops it at your feet. With no aim it goes along the facing.
+ * at the ground near you drops it at your feet. With no aim it goes along the facing. A wall in the way
+ * stops it short, and on a roof it lands on the roof.
  */
 export function smokeLanding(map: MapDef, feet: Vec3, face: { faceX: number; faceZ: number }, input: Pick<PlayerInput, "aimX" | "aimY" | "aimZ">): Vec3 {
   let dx = input.aimX;
@@ -26,10 +30,16 @@ export function smokeLanding(map: MapDef, feet: Vec3, face: { faceX: number; fac
   let reach: number = TUNING.smokeThrowRange;
   if (flat < 1e-6) reach = 0; // straight up or down: at the feet
   else if (dy < -1e-6) reach = Math.min(reach, (TUNING.aimOriginHeight * flat) / -dy);
+  if (reach > 0) {
+    // A wall or piece in the way stops the throw just short of it.
+    const ray = { origin: { x: feet.x, y: feet.y + TUNING.pistolHitHeight / 2, z: feet.z }, dir: { x: dx / flat, y: 0, z: dz / flat } };
+    const hit = firstSolid(map, ray, reach, 0.2);
+    if (hit && hit.kind !== "ground") reach = Math.max(0, hit.clearT - WALL_GAP);
+  }
   const x = feet.x + (flat < 1e-6 ? 0 : (dx / flat) * reach);
   const z = feet.z + (flat < 1e-6 ? 0 : (dz / flat) * reach);
-  // On the ground there, but never above the thrower's feet (a throw into a rise lands at their level).
-  return { x, y: Math.min(groundHeight(map, x, z), feet.y), z };
+  // On what is there (ground or a walkable top), but never above the thrower's feet (a throw into a rise lands at their level).
+  return { x, y: Math.min(surfaceHeight(map, x, z, feet.y), feet.y), z };
 }
 
 /** Whether a point is inside a cloud (a cylinder standing on the ground). */

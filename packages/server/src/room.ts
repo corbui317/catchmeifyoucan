@@ -2,6 +2,9 @@ import { Room, type Client } from "@colyseus/core";
 import {
   getMap,
   LOBBY_MAP,
+  LobbyPractice,
+  isItem,
+  powerUpFlags,
   lobbySpawn,
   isMapId,
   MAX_PLAYERS,
@@ -17,6 +20,12 @@ import {
   chatTextFromMessage,
   chaserViewLagMs,
   clampRoundSeconds,
+  PICKUP_NAMES,
+  PICKUP_TYPES,
+  oddsToWeights,
+  parseOddsMessage,
+  setOdd,
+  type OddsPercents,
   createPlayerState,
   pickChaser,
   runnerSpawn,
@@ -29,6 +38,8 @@ import {
   type PlayerInput,
   type PlayerState,
   type RoundEvent,
+  type ItemEvent,
+  type SmokeCloud,
 } from "@catchme/shared";
 import { GameState, PadState, Player, SmokeState } from "./state";
 
@@ -45,24 +56,43 @@ export class GameRoom extends Room<GameState> {
   private chatTimes = new Map<string, number[]>();
   /** Players who have been chaser in the current rotation cycle. */
   private chased = new Set<string>();
+  /** The lobby room's practice pad, power-ups and items; empty during a round. */
+  private practice = new LobbyPractice();
   /** Overridable in tests so they need not wait out the real head start. */
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
   onCreate() {
     this.setState(new GameState());
+    this.syncLobbyPads();
     // Reachable only by room id (the share link), never listed.
     this.setPrivate(true);
     this.onMessage("setRoundLength", (client, seconds: unknown) => {
-      if (client.sessionId === this.state.hostId) this.state.roundSeconds = clampRoundSeconds(seconds);
+      const phase = this.state.phase;
+      if (client.sessionId !== this.state.hostId || (phase !== "lobby" && phase !== "ended")) return;
+      const value = clampRoundSeconds(seconds);
+      if (value === this.state.roundSeconds) return;
+      this.state.roundSeconds = value;
+      this.announce(client, `set the round length to ${value}s`);
     });
     this.onMessage("setMap", (client, id: unknown) => {
-      if (client.sessionId === this.state.hostId) this.setMap(id);
+      if (client.sessionId === this.state.hostId && this.setMap(id)) this.announce(client, `chose ${this.map.name}`);
     });
     this.onMessage("setPowerups", (client, on: unknown) => {
       const phase = this.state.phase;
-      if (client.sessionId === this.state.hostId && (phase === "lobby" || phase === "ended") && typeof on === "boolean") {
+      if (client.sessionId === this.state.hostId && (phase === "lobby" || phase === "ended") && typeof on === "boolean" && on !== this.state.powerups) {
         this.state.powerups = on;
+        this.announce(client, `turned power-ups and items ${on ? "on" : "off"}`);
       }
+    });
+    this.onMessage("setOdds", (client, message: unknown) => {
+      const phase = this.state.phase;
+      const change = parseOddsMessage(message);
+      if (client.sessionId !== this.state.hostId || !change || (phase !== "lobby" && phase !== "ended")) return;
+      const before = this.oddsPercents();
+      const after = setOdd(before, change.type, change.percent);
+      if (PICKUP_TYPES.every((t) => after[t] === before[t])) return;
+      PICKUP_TYPES.forEach((t, i) => (this.state.odds[i] = after[t]));
+      this.announce(client, `set ${PICKUP_NAMES[change.type].toLowerCase()} to ${after[change.type]}%`);
     });
     this.onMessage("start", (client) => {
       if (client.sessionId === this.state.hostId) this.startRound();
@@ -105,6 +135,7 @@ export class GameRoom extends Room<GameState> {
     this.queues.delete(client.sessionId);
     this.rtt.delete(client.sessionId);
     this.chatTimes.delete(client.sessionId);
+    this.practice.remove(client.sessionId);
     if (this.round) this.applyEvents(this.round.removePlayer(client.sessionId));
     if (client.sessionId === this.state.hostId) {
       // Map preserves insertion order, so the first remaining player joined earliest.
@@ -129,6 +160,42 @@ export class GameRoom extends Room<GameState> {
       if (p.role === "spectator") p.role = "";
       p.powerUp = "";
       p.powerUpLeft = 0;
+      p.item = "";
+    });
+    this.practice.clear();
+    this.syncLobbyPads();
+  }
+
+  /** Show the lobby's practice pad in the synced state. */
+  private syncLobbyPads() {
+    this.state.pads.clear();
+    for (const pad of this.practice.pickups.pads) this.state.pads.push(Object.assign(new PadState(), pad));
+  }
+
+  /** Lobby practice: pads, pickups and items work as in a round, but nothing counts. */
+  private stepPractice(inputs: Map<string, PlayerInput>) {
+    const bodies = new Map<string, { x: number; y: number; z: number }>();
+    this.state.players.forEach((p, id) => bodies.set(id, p));
+    const { taken, expired } = this.practice.step(bodies);
+    for (const id of expired) {
+      const p = this.state.players.get(id);
+      if (p) Object.assign(p, powerUpFlags(undefined));
+    }
+    for (const t of taken) {
+      const p = this.state.players.get(t.playerId);
+      if (p && !isItem(t.kind)) Object.assign(p, powerUpFlags(t.kind));
+    }
+    for (const e of this.practice.stepItems(inputs, this.state.players)) this.broadcastItem(e);
+    this.state.players.forEach((p, id) => {
+      const power = this.practice.powerUps.get(id);
+      p.powerUp = power?.type ?? "";
+      p.powerUpLeft = power?.left ?? 0;
+      p.item = this.practice.items.get(id) ?? "";
+    });
+    this.syncSmokes(this.practice.smokes);
+    this.practice.pickups.pads.forEach((pad, i) => {
+      const out = this.state.pads[i];
+      if (out) Object.assign(out, pad);
     });
   }
 
@@ -140,11 +207,23 @@ export class GameRoom extends Room<GameState> {
    * Host picks the map, lobby screens only. The round length resets to the map's default (the host
    * can adjust it afterwards) and everyone stays in the lobby room.
    */
-  private setMap(id: unknown) {
+  private setMap(id: unknown): boolean {
     const phase = this.state.phase;
-    if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return;
+    if ((phase !== "lobby" && phase !== "ended") || !isMapId(id) || id === this.state.mapId) return false;
     this.state.mapId = id;
     this.state.roundSeconds = clampRoundSeconds(this.map.defaultRoundSeconds);
+    return true;
+  }
+
+  /** The room's pickup odds as a percentage per type. */
+  private oddsPercents(): OddsPercents {
+    return Object.fromEntries(PICKUP_TYPES.map((t, i) => [t, this.state.odds[i] ?? 0])) as OddsPercents;
+  }
+
+  /** Tell everyone in chat what the host changed on the dashboard, e.g. "Dana set pistol to 30%". */
+  private announce(client: Client, what: string) {
+    const nickname = this.state.players.get(client.sessionId)?.nickname ?? "Host";
+    this.broadcast("chat", { from: "", nickname: "", color: "#ffffff", text: `${nickname} ${what}`, spectator: false, system: true });
   }
 
   /** Spectators: caught runners and mid-round joiners. */
@@ -178,7 +257,7 @@ export class GameRoom extends Room<GameState> {
     if (ids.length < MIN_PLAYERS) return;
     // Random first chaser, then everyone takes a turn before anyone repeats.
     const chaserId = pickChaser(ids, this.chased);
-    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds, powerups: this.state.powerups });
+    this.round = new Round({ chaserId, runnerIds: ids.filter((id) => id !== chaserId), map: this.map, seconds: this.state.roundSeconds, headStartSeconds: this.headStartSeconds, powerups: this.state.powerups, odds: oddsToWeights(this.oddsPercents()) });
     this.state.chaserId = chaserId;
     this.state.winner = "";
     this.state.phase = this.round.phase;
@@ -201,6 +280,7 @@ export class GameRoom extends Room<GameState> {
       p.powerUpLeft = 0;
       p.item = "";
     });
+    this.practice.clear();
     this.state.pads.clear();
     this.state.smokes.clear();
     for (const pad of this.round.pickups.pads) this.state.pads.push(new PadState());
@@ -213,13 +293,8 @@ export class GameRoom extends Room<GameState> {
       if (e.type === "caught") {
         const p = this.state.players.get(e.runnerId);
         if (p) p.caught = true;
-      } else if (e.type === "shot") {
-        // Everyone hears it and can draw the tracer; the server has already applied the stun.
-        this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
-      } else if (e.type === "smoke") {
-        this.broadcast("smoke", { from: e.throwerId, at: e.at });
-      } else if (e.type === "grapple") {
-        this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
+      } else if (e.type === "shot" || e.type === "smoke" || e.type === "grapple") {
+        this.broadcastItem(e);
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
         this.awardScores();
@@ -228,6 +303,22 @@ export class GameRoom extends Room<GameState> {
     }
     if (this.round) this.syncRound();
     if (ended) this.placeInLobby();
+  }
+
+  /** Tell everyone an item was used, so they hear it and can draw the line; the server has already applied any stun or pull. */
+  private broadcastItem(e: ItemEvent) {
+    if (e.type === "shot") this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
+    else if (e.type === "smoke") this.broadcast("smoke", { from: e.throwerId, at: e.at });
+    else this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
+  }
+
+  /** Mirror smoke clouds (the round's or the lobby's) into the synced state. */
+  private syncSmokes(clouds: readonly SmokeCloud[]) {
+    while (this.state.smokes.length > clouds.length) this.state.smokes.pop();
+    clouds.forEach((c, i) => {
+      const out = this.state.smokes[i] ?? this.state.smokes[this.state.smokes.push(new SmokeState()) - 1]!;
+      Object.assign(out, c);
+    });
   }
 
   /** Add this round's points to each player's running score (persists while the room is open). */
@@ -256,11 +347,7 @@ export class GameRoom extends Room<GameState> {
       p.powerUpLeft = power?.left ?? 0;
       p.item = r.items.get(id) ?? "";
     }
-    while (this.state.smokes.length > r.smokes.length) this.state.smokes.pop();
-    r.smokes.forEach((c, i) => {
-      const out = this.state.smokes[i] ?? this.state.smokes[this.state.smokes.push(new SmokeState()) - 1]!;
-      Object.assign(out, c);
-    });
+    this.syncSmokes(r.smokes);
     r.pickups.pads.forEach((pad, i) => {
       const out = this.state.pads[i];
       if (out) Object.assign(out, pad);
@@ -286,6 +373,7 @@ export class GameRoom extends Room<GameState> {
       const events = round.step(inputs, lags.get(round.chaserId) ?? 0, lags);
       this.applyEvents(events);
     }
+    if (!this.inRoundPhase()) this.stepPractice(inputs);
     this.state.players.forEach((p, id) => {
       const input = inputs.get(id);
       if (!input) return;

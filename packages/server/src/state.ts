@@ -1,5 +1,5 @@
 import { Schema, MapSchema, ArraySchema, defineTypes } from "@colyseus/schema";
-import { DEFAULT_MAP_ID, DEFAULT_ROUND_SECONDS } from "@catchme/shared";
+import { DEFAULT_MAP_ID, DEFAULT_ROUND_SECONDS, PICKUP_TYPES, equalOdds } from "@catchme/shared";
 
 export class Player extends Schema {
   x = 0;
@@ -108,6 +108,8 @@ export class GameState extends Schema {
   roundsPlayed = 0;
   /** Host switch "Power-ups and items": off means a round has no pads. */
   powerups = true;
+  /** Pickup odds as whole percentages totalling 100, in PICKUP_TYPES order; host-set on the lobby dashboard. */
+  odds = new ArraySchema<number>(...PICKUP_TYPES.map((t) => equalOdds()[t]));
   /** This round's pickup pads; empty outside a round or when power-ups are off. */
   pads = new ArraySchema<PadState>();
   /** Smoke clouds in play. */
@@ -125,6 +127,7 @@ defineTypes(GameState, {
   winner: "string",
   roundsPlayed: "number",
   powerups: "boolean",
+  odds: ["number"],
   pads: [PadState],
   smokes: [SmokeState],
 });

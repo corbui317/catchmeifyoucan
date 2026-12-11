@@ -30,6 +30,9 @@ import { PadView, type PadInfo } from "./pad-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { LobbyBoard } from "./lobby-board";
+import { LobbyDashboardProp } from "./lobby-dashboard";
+import { setupDashboard } from "./dashboard";
+import { nearDashboard, nextDashboardOpen } from "./dashboard-rules";
 import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -86,6 +89,8 @@ scene.add(sun);
 applyMap(LOBBY_MAP);
 const board = new LobbyBoard();
 scene.add(board.root);
+const dashProp = new LobbyDashboardProp();
+scene.add(dashProp.root);
 
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -135,11 +140,21 @@ async function main() {
   hud.textContent = controlsHint(false);
   const lobbyPlayers = new Map<string, LobbyPlayer>();
   const refreshLobby = renderLobby(room, lobbyPlayers);
+  const dash = setupDashboard(room);
+  const interactEl = document.getElementById("interact")!;
+  dash.onClose(() => dash.setOpen(false));
+  addEventListener("keydown", (e) => e.code === "Escape" && dash.setOpen(false));
+  let interactHeld = false;
   $(room.state).listen("hostId", refreshLobby);
   $(room.state).listen("roundSeconds", refreshLobby);
   $(room.state).listen("phase", refreshLobby);
   $(room.state).listen("roundsPlayed", refreshLobby);
   $(room.state).listen("powerups", refreshLobby);
+  $(room.state).listen("roundSeconds", () => dash.refresh());
+  $(room.state).listen("hostId", () => dash.refresh());
+  $(room.state).listen("powerups", () => dash.refresh());
+  $(room.state).listen("mapId", () => dash.refresh());
+  $(room.state).odds.onChange(() => dash.refresh());
 
   // Ping so the server can lag-compensate catches for the chaser's view.
   room.onMessage("pong", (t: number) => room.send("latency", Math.round(performance.now() - t)));
@@ -162,6 +177,7 @@ async function main() {
     const st = room.state as { mapId: string; phase: string };
     applyMap(inRound(st.phase) ? getMap(st.mapId) : LOBBY_MAP);
     board.root.visible = !inRound(st.phase);
+    dashProp.root.visible = !inRound(st.phase);
   };
   let boardKey = "";
   /** Redraw the board when something it shows changed (cheap check; called often). */
@@ -225,6 +241,19 @@ async function main() {
     const frame = input.read();
     spectateButton = frame.spectateCycle;
     // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
+    // At the dashboard F / Y opens it (Y would otherwise open the quick-chat wheel); open, it holds you still.
+    const phaseNow = (room.state as { phase: string }).phase;
+    const near = nearDashboard(phaseNow, players.get(myId)?.last ?? undefined);
+    const pressed = frame.interact && !interactHeld;
+    interactHeld = frame.interact;
+    dash.setOpen(nextDashboardOpen(dash.open, pressed, near));
+    interactEl.style.display = near && !dash.open ? "block" : "none";
+    interactEl.textContent = "Press F / Y: match settings";
+    if (near) frame.quickChat = false;
+    if (dash.open) {
+      frame.moveX = frame.moveZ = 0;
+      frame.jump = frame.dive = frame.slide = frame.sprint = false;
+    }
     if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
       frame.moveX = 0;
       frame.moveZ = 0;
@@ -332,8 +361,8 @@ async function main() {
     }
     dust.update(dt);
     tracers.update(now / 1000);
-    const pads = (inRound(phase) ? Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) : []) as PadInfo[];
-    padView.update(pads, now / 1000, camera);
+    const pads = Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) as PadInfo[];
+    padView.update(pads, now / 1000, camera, inRound(phase) ? TUNING.padRefillSeconds : TUNING.lobbyPadRefillSeconds);
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed

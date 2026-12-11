@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_ODDS, MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPickup,
+  DEFAULT_ODDS, PICKUP_TYPES, MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPickup,
 } from "./index";
 
 describe("pad sites", () => {
@@ -105,5 +105,22 @@ describe("pickup field", () => {
     f.collect(new Map([["a", { x: 0, y: 0, z: 0 }]]));
     f.reset();
     expect(f.pads.every((p) => p.full)).toBe(true);
+  });
+});
+
+describe("cycling pads", () => {
+  it("goes through every pickup type in order, ignoring odds, and starts over on reset", () => {
+    const field = new PickupField([{ x: 0, y: 0, z: 0 }], { glide: 1 }, () => 0.5, { cycle: true, refillSeconds: 1 });
+    const seen: string[] = [];
+    for (let i = 0; i < PICKUP_TYPES.length; i++) {
+      seen.push(field.pads[0]!.kind);
+      field.collect(new Map([["a", { x: 0, y: 0, z: 0 }]]));
+      field.step(1);
+    }
+    expect(seen).toEqual([...PICKUP_TYPES]);
+    expect(field.pads[0]!.kind).toBe(PICKUP_TYPES[0]);
+    field.collect(new Map([["a", { x: 0, y: 0, z: 0 }]]));
+    field.reset();
+    expect(field.pads[0]!.kind).toBe(PICKUP_TYPES[0]);
   });
 });

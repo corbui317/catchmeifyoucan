@@ -491,3 +491,118 @@ describe("lobby room", () => {
     room.state.players.forEach((p) => expect(p.caught).toBe(false));
   });
 });
+
+describe("lobby dashboard odds", () => {
+  const total = (room: { state: GameState }) => [...room.state.odds].reduce((a, b) => a + b, 0);
+
+  it("starts with equal odds totalling 100", async () => {
+    const { room } = await roundRoom(2, 5);
+    expect(room.state.odds.length).toBe(PICKUP_TYPES.length);
+    expect(total(room)).toBe(100);
+    expect(Math.max(...room.state.odds) - Math.min(...room.state.odds)).toBeLessThanOrEqual(1);
+  });
+
+  it("host sets one odd, the rest rescale, and everyone sees a chat line", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const lines: Array<{ text: string; system?: boolean }> = [];
+    clients[1]!.onMessage("chat", (m: { text: string; system?: boolean }) => lines.push(m));
+    const i = PICKUP_TYPES.indexOf("pistol");
+    clients[0]!.send("setOdds", { type: "pistol", percent: 40 });
+    await until(() => room.state.odds[i] === 40);
+    expect(total(room)).toBe(100);
+    await until(() => lines.length > 0);
+    expect(lines[0]).toMatchObject({ text: "P0 set pistol to 40%", system: true });
+  });
+
+  it("ignores non-hosts, bad messages and changes during a round", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const before = [...room.state.odds];
+    clients[1]!.send("setOdds", { type: "pistol", percent: 40 });
+    clients[0]!.send("setOdds", { type: "bogus", percent: 40 });
+    clients[0]!.send("setOdds", { type: "pistol", percent: "x" });
+    await room.waitForNextMessage();
+    await room.waitForNextMessage();
+    await room.waitForNextMessage();
+    expect([...room.state.odds]).toEqual(before);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    clients[0]!.send("setOdds", { type: "pistol", percent: 40 });
+    await room.waitForNextMessage();
+    expect([...room.state.odds]).toEqual(before);
+  });
+
+  it("names every pickup type in its announcement, items included", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const lines: string[] = [];
+    clients[1]!.onMessage("chat", (m: { text: string }) => lines.push(m.text));
+    clients[0]!.send("setOdds", { type: "grapple", percent: 30 });
+    clients[0]!.send("setOdds", { type: "smoke", percent: 30 });
+    await until(() => lines.length >= 2);
+    expect(lines).toEqual(["P0 set grapple to 30%", "P0 set smoke bomb to 30%"]);
+    expect(room.state.odds[PICKUP_TYPES.indexOf("smoke")]).toBe(30);
+  });
+
+  it("keeps the round length during a round", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const before = room.state.roundSeconds;
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    clients[0]!.send("setRoundLength", before === 90 ? 120 : 90);
+    await room.waitForNextMessage();
+    expect(room.state.roundSeconds).toBe(before);
+  });
+
+  it("pads roll with the room's odds, and 0% removes a type", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    clients[0]!.send("setOdds", { type: "pistol", percent: 100 });
+    await until(() => room.state.odds[PICKUP_TYPES.indexOf("pistol")] === 100);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.pads.length).toBeGreaterThan(0);
+    expect([...room.state.pads].every((p) => p.kind === "pistol")).toBe(true);
+  });
+
+  it("round length, map and the switch changes are announced; non-hosts' are not", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const lines: string[] = [];
+    clients[1]!.onMessage("chat", (m: { text: string }) => lines.push(m.text));
+    clients[1]!.send("setRoundLength", 90);
+    clients[0]!.send("setRoundLength", 90);
+    clients[0]!.send("setPowerups", false);
+    await until(() => lines.length >= 2);
+    expect(lines).toEqual(["P0 set the round length to 90s", "P0 turned power-ups and items off"]);
+  });
+});
+
+describe("lobby practice props", () => {
+  it("shows one cycling pad in the lobby; touching it gives its pickup, and starting a round clears it", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    expect(room.state.pads.length).toBe(1);
+    expect(room.state.pads[0]!.kind).toBe(PICKUP_TYPES[0]);
+    const id = clients[0]!.sessionId;
+    const pad = padSites(LOBBY_MAP)[0]!;
+    Object.assign(room.state.players.get(id)!, { x: pad.x, y: pad.y, z: pad.z });
+    await until(() => room.state.players.get(id)!.powerUp !== "");
+    const me = room.state.players.get(id)!;
+    expect(me.powerUp).toBe(PICKUP_TYPES[0]);
+    expect(me[me.powerUp as "doubleJump"]).toBe(1);
+    expect(room.state.pads[0]!.full).toBe(false);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    expect(room.state.pads.length).toBe(padSites(MAP_1).length);
+    expect([...room.state.players.values()].every((p) => p.powerUp === "" && p.item === "")).toBe(true);
+  });
+
+  it("lets a lobby player throw a smoke bomb and everyone sees the cloud", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const heard: unknown[] = [];
+    clients[1]!.onMessage("smoke", (m) => heard.push(m));
+    const id = clients[0]!.sessionId;
+    (room as unknown as { practice: { items: Map<string, string> } }).practice.items.set(id, "smoke");
+    clients[0]!.send("input", { seq: 1, use: true });
+    clients[0]!.send("input", { seq: 2, use: false });
+    await until(() => room.state.smokes.length === 1);
+    expect(room.state.players.get(id)!.item).toBe("");
+    await until(() => heard.length === 1);
+  });
+});

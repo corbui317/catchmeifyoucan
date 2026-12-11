@@ -21,14 +21,16 @@ export function pointAlong(ray: ShotRay, t: number): Vec3 {
 
 /**
  * The ray of a shot by a player standing at `feet` facing (`faceX`, `faceZ`). It starts at the camera
- * pivot above the feet, which the crosshair ray passes through, and follows the input's aim; with no
- * aim it goes level along the facing.
+ * pivot above the feet, which the crosshair ray passes through, and follows the input's aim. With no
+ * aim it goes level along the facing from mid-body height, so it can hit someone on the same ground
+ * (the camera pivot is above the top of the body).
  */
 export function shotRay(feet: Vec3, face: { faceX: number; faceZ: number }, input: Pick<PlayerInput, "aimX" | "aimY" | "aimZ">): ShotRay {
-  const origin = { x: feet.x, y: feet.y + TUNING.aimOriginHeight, z: feet.z };
-  if (Math.hypot(input.aimX, input.aimY, input.aimZ) > 1e-6) return { origin, dir: { x: input.aimX, y: input.aimY, z: input.aimZ } };
+  if (Math.hypot(input.aimX, input.aimY, input.aimZ) > 1e-6) {
+    return { origin: { x: feet.x, y: feet.y + TUNING.aimOriginHeight, z: feet.z }, dir: { x: input.aimX, y: input.aimY, z: input.aimZ } };
+  }
   const len = Math.hypot(face.faceX, face.faceZ) || 1;
-  return { origin, dir: { x: face.faceX / len, y: 0, z: face.faceZ / len } };
+  return { origin: { x: feet.x, y: feet.y + TUNING.pistolHitHeight / 2, z: feet.z }, dir: { x: face.faceX / len, y: 0, z: face.faceZ / len } };
 }
 
 /**

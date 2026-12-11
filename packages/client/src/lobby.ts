@@ -3,10 +3,8 @@ import {
   HATS,
   MAX_PLAYERS,
   MAPS,
-  MAX_ROUND_SECONDS,
   suggestMapId,
   MIN_PLAYERS,
-  MIN_ROUND_SECONDS,
   PLAYER_COLORS,
   type JoinOptions,
 } from "@catchme/shared";
@@ -92,14 +90,9 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
     <ul id="list"></ul>
     <button id="copy">Copy invite link</button>
-    <div id="mapline"><label>Map <select id="map">${Object.values(MAPS).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label> <span id="mapname"></span> <span id="mapsuggest"></span></div>
-    <label>Round length (s) <input type="number" id="len" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" style="width:70px" /></label>
-    <label id="powerline"><input type="checkbox" id="powerups" /> Power-ups and items</label>
+    <div id="settings"></div>
     <button id="start">Start round</button>
     <div id="hint"></div>`;
-  const mapSel = lobby.querySelector<HTMLSelectElement>("#map")!;
-  mapSel.addEventListener("change", () => room.send("setMap", mapSel.value));
-  const len = lobby.querySelector<HTMLInputElement>("#len")!;
   lobby.querySelector("#copy")!.addEventListener("click", async (ev) => {
     const btn = ev.target as HTMLButtonElement;
     try {
@@ -110,9 +103,6 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     }
   });
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
-  const powerups = lobby.querySelector<HTMLInputElement>("#powerups")!;
-  powerups.addEventListener("change", () => room.send("setPowerups", powerups.checked));
-  len.addEventListener("change", () => room.send("setRoundLength", Number(len.value)));
 
   const refresh = () => {
     const isHost = state.hostId === me;
@@ -128,17 +118,10 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
           `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.nickname)}${p.hat !== "none" ? ` (${esc(p.hat)})` : ""}${id === state.hostId ? " ★host" : ""}${id === me ? " (you)" : ""}${scored ? ` — <b>${p.score}</b> pts${p.lastRoundScore ? ` (+${p.lastRoundScore})` : ""}` : ""}</li>`,
       )
       .join("");
-    if (document.activeElement !== len) len.value = String(state.roundSeconds);
-    len.disabled = !isHost;
-    powerups.checked = state.powerups;
-    powerups.disabled = !isHost;
-    const current = MAPS[state.mapId];
-    mapSel.value = state.mapId;
-    mapSel.parentElement!.style.display = isHost ? "" : "none";
-    lobby.querySelector("#mapname")!.textContent = isHost ? "" : `Map: ${current?.name ?? state.mapId}`;
+    // Settings live on the dashboard in the lobby room; here only a summary and, for the host, a pointer.
     const suggested = suggestMapId(players.size, Object.keys(MAPS));
-    lobby.querySelector("#mapsuggest")!.textContent =
-      isHost && suggested !== state.mapId ? `(suggested for ${players.size} players: ${MAPS[suggested]?.name})` : "";
+    const hint = isHost && suggested !== state.mapId ? ` Suggested for ${players.size} players: ${MAPS[suggested]?.name}.` : "";
+    lobby.querySelector("#settings")!.textContent = `${MAPS[state.mapId]?.name ?? state.mapId}, ${state.roundSeconds}s, power-ups ${state.powerups ? "on" : "off"}. Settings are on the dashboard (F / Y).${hint}`;
     const idle = state.phase === "lobby" || state.phase === "ended";
     lobby.style.display = idle ? "block" : "none"; // out of the way during a round
     const start = lobby.querySelector<HTMLButtonElement>("#start")!;

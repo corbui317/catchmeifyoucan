@@ -28,7 +28,7 @@ To point the client at a different server, set `VITE_SERVER_URL` (for example `w
 
 ## Load test
 
-`npm run loadtest` starts a local server, joins 8 bots to one room, plays a full round (default 60 s, bots chase, flee, sprint, jump, dive and chat) and prints server CPU, memory and bytes sent per second.
+`npm run loadtest` starts a local server, joins 8 bots to one room, plays a full round (default 60 s, bots chase, flee, sprint, jump, dive, slide through openings, take pickups, use every item and chat; add `-- --map map2` for Map 2) and prints server CPU, memory and bytes sent per second, plus how many slides, pickups and item uses the bots made.
 Use `-- --url wss://host` for a remote server (CPU and memory then cover the whole server process), `-- --seconds 120` for a longer round, `-- --bots 4` for fewer bots, `-- --map map2` to play on Map 2 (default `map1`).
 Bytes are WebSocket payload bytes counted at the bots.
 

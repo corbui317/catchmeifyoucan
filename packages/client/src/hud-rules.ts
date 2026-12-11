@@ -4,6 +4,9 @@ import { POWER_UP_SECONDS, TUNING, inSmoke, type PowerUpType, type Vec3 } from "
 /** A round is on: the head start or the chase itself. */
 export const inRound = (phase: string) => phase === "headstart" || phase === "running";
 
+/** The lobby room (or the end-of-round screen): everyone can try the practice props, so pickup HUD shows. */
+export const inLobby = (phase: string) => !inRound(phase);
+
 /** The compass bar (with free-runner icons) is for the chaser only, while a round is on. */
 export function showCompass(role: string, phase: string): boolean {
   return role === "chaser" && inRound(phase);
@@ -35,7 +38,7 @@ export function powerUpRing(
 ): { visible: boolean; fraction: number; type: string } {
   const total = type ? POWER_UP_SECONDS[type as PowerUpType] : 0;
   const fraction = total ? Math.max(0, Math.min(1, left / total)) : 0;
-  return { visible: type !== "" && total > 0 && showStamina(role, phase) && !caught, fraction, type };
+  return { visible: type !== "" && total > 0 && (showStamina(role, phase) || inLobby(phase)) && !caught, fraction, type };
 }
 
 /** Short icon text for each item, shown in the item slot. */
@@ -46,18 +49,18 @@ const AIMED_ITEMS: ReadonlySet<string> = new Set(["pistol", "grapple"]);
 
 /** The item slot, bottom-right: shown to its owner in play, empty or full. Caught runners lose their item, so it hides. */
 export function itemSlot(role: string, phase: string, caught: boolean, item: string): { visible: boolean; item: string } {
-  return { visible: showStamina(role, phase) && !caught, item };
+  return { visible: (showStamina(role, phase) || inLobby(phase)) && !caught, item };
 }
 
 /** The center crosshair: only while holding something that is aimed, and only for a player in play. */
 export function showCrosshair(role: string, phase: string, caught: boolean, item: string): boolean {
-  return showStamina(role, phase) && !caught && AIMED_ITEMS.has(item);
+  return (showStamina(role, phase) || inLobby(phase)) && !caught && AIMED_ITEMS.has(item);
 }
 
 /** An empty pad's countdown ring: filled share rises from 0 to 1 over the refill time. */
-export function padCountdown(pad: { full: boolean; refillLeft: number }): { visible: boolean; fraction: number } {
+export function padCountdown(pad: { full: boolean; refillLeft: number }, refillSeconds: number = TUNING.padRefillSeconds): { visible: boolean; fraction: number } {
   if (pad.full) return { visible: false, fraction: 1 };
-  return { visible: true, fraction: Math.max(0, Math.min(1, 1 - pad.refillLeft / TUNING.padRefillSeconds)) };
+  return { visible: true, fraction: Math.max(0, Math.min(1, 1 - pad.refillLeft / refillSeconds)) };
 }
 
 /** Mid-round joiners are not in play, so their characters are hidden until the next round. */

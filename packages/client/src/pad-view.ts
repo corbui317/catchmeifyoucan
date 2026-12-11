@@ -39,7 +39,7 @@ export class PadView {
   }
 
   /** Bring the meshes in line with `pads` (empty list = none). `time` is seconds, for the spin and bob. */
-  update(pads: readonly PadInfo[], time: number, camera: THREE.Camera) {
+  update(pads: readonly PadInfo[], time: number, camera: THREE.Camera, refillSeconds: number = TUNING.padRefillSeconds) {
     while (this.pads.length > pads.length) this.removeLast();
     while (this.pads.length < pads.length) this.add();
     camera.updateMatrixWorld();
@@ -53,7 +53,7 @@ export class PadView {
         m.icon.rotation.y = time * 1.5;
         (m.icon.material as THREE.MeshToonMaterial).color.setHex(POWER_UP_COLORS[info.kind] ?? 0xffffff);
       }
-      const cd = padCountdown(info);
+      const cd = padCountdown(info, refillSeconds);
       const p = this.at.set(info.x, info.y + 1.2, info.z).project(camera);
       if (cd.visible && p.z < 1 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2) {
         m.ring.style.display = "block";

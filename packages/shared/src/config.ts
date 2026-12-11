@@ -63,6 +63,8 @@ export const TUNING = {
   padMinChaserDistance: 10,
   /** Seconds before a taken pad fills again. */
   padRefillSeconds: 30,
+  /** Seconds before the lobby's practice pad fills again (short, so practice is quick). */
+  lobbyPadRefillSeconds: 4,
   /** Seconds the double-jump power-up lasts. */
   doubleJumpSeconds: 10,
   /** Seconds the glide power-up lasts. */

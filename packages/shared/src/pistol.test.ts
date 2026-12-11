@@ -78,6 +78,11 @@ describe("shot geometry", () => {
     expect(shotRay(at, { faceX: 0, faceZ: -1 }, { aimX: 0, aimY: 1, aimZ: 0 }).dir).toEqual({ x: 0, y: 1, z: 0 });
     expect(shotRay(at, { faceX: 0, faceZ: -1 }, ahead).origin).toEqual({ x: 3, y: TUNING.aimOriginHeight, z: 4 });
   });
+  it("hits someone on the same ground when fired with no aim", () => {
+    const at = { x: 0, y: 0, z: 0 };
+    const ray = shotRay(at, { faceX: 1, faceZ: 0 }, { aimX: 0, aimY: 0, aimZ: 0 });
+    expect(rayHitsPlayer(ray, feet)).toBeCloseTo(10 - PLAYER_RADIUS);
+  });
   it("is stopped by a wall but not by open ground", () => {
     const y = groundHeight(MAP_1, C.x, C.z) + 1;
     const through = { origin: { x: C.x - across.x * 5, y, z: C.z }, dir: { x: across.x, y: 0, z: 0 } };
