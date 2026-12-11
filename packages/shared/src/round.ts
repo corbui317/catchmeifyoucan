@@ -2,8 +2,9 @@ import { TICK_DT, TUNING } from "./config";
 import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
 import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
+import { grappleSeconds, grappleTarget } from "./grapple";
 import { smokeLanding, type SmokeCloud } from "./smoke";
-import { rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
+import { pointAlong, rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
   type PlayerInput, type PlayerState,
@@ -25,6 +26,8 @@ export type RoundEvent =
   | { type: "shot"; shooterId: string; from: Vec3; to: Vec3; hitId?: string; wasted?: boolean }
   /** A smoke bomb landed: where, thrown by whom. */
   | { type: "smoke"; throwerId: string; at: Vec3 }
+  /** A grapple fired: where the line ended, and whether it latched (`hit`, which spends the grapple and starts the pull). */
+  | { type: "grapple"; playerId: string; from: Vec3; to: Vec3; hit: boolean }
   | { type: "ended"; winner: RoundWinner };
 
 interface Pos {
@@ -328,7 +331,11 @@ export class Round {
         }
         continue;
       }
-      if (!input.use || wasHeld || item !== "pistol" || !able) continue;
+      if (!input.use || wasHeld || !item || !able) continue;
+      if (item === "grapple") {
+        this.fireGrapple(id, me, input, events);
+        continue;
+      }
       this.items.delete(id);
       const ray = shotRay(me, me, input);
       const lag = lagTicksFor(lagMsOf(id));
@@ -361,6 +368,26 @@ export class Round {
   private stepSmokes() {
     for (const c of this.smokes) c.left -= TICK_DT;
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i]!.left <= 1e-9) this.smokes.splice(i, 1);
+  }
+
+  /**
+   * Fire the grapple along the shooter's crosshair. It can't be used while climbing. A miss keeps the
+   * item; a hit spends it and starts the pull (ending any dive or slide).
+   */
+  private fireGrapple(id: string, me: PlayerState, input: PlayerInput, events: RoundEvent[]) {
+    if (me.climb > 0 || me.grapple > 1e-9) return;
+    const ray = shotRay(me, me, input);
+    const target = grappleTarget(this.map, ray);
+    if (!target) {
+      events.push({ type: "grapple", playerId: id, from: ray.origin, to: pointAlong(ray, TUNING.grappleRange), hit: false });
+      return;
+    }
+    this.items.delete(id);
+    Object.assign(me, {
+      grapple: grappleSeconds(me, target.land), grappleX: target.land.x, grappleY: target.land.y, grappleZ: target.land.z,
+      dive: 0, diveTimer: 0, slide: 0, slideTimer: 0, slideBlend: 0, vy: 0,
+    });
+    events.push({ type: "grapple", playerId: id, from: ray.origin, to: target.hit, hit: true });
   }
 
   /** Knock a player down for the pistol stun time. A climber is knocked off the ladder on the next sim step. */
