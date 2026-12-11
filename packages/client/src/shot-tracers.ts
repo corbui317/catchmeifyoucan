@@ -4,7 +4,7 @@ import type { Vec3 } from "@catchme/shared";
 /** How long a pistol tracer stays visible (seconds). */
 const LIFE = 0.12;
 
-/** Short-lived bright lines from where a pistol shot started to where it ended. */
+/** Short-lived bright lines: a pistol shot from where it started to where it ended, or a grapple rope. */
 export class ShotTracers {
   private readonly lines: Array<{ line: THREE.Line; born: number; life: number }> = [];
 
