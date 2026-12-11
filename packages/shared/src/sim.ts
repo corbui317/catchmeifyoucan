@@ -22,6 +22,7 @@ export interface PlayerInput {
   sprint: boolean;
   jump: boolean;
   dive: boolean;
+  slide: boolean;
 }
 
 export const DIVE_NONE = 0;
@@ -43,6 +44,14 @@ export interface PlayerState {
   diveTimer: number;
   /** Seconds until another dive may start. */
   diveCooldown: number;
+  /** 1 while sliding, else 0. */
+  slide: number;
+  /** Seconds left in the slide at sprint speed. */
+  slideTimer: number;
+  /** Seconds left easing from slide speed back to the player's input speed. */
+  slideBlend: number;
+  /** Seconds until another slide may start. */
+  slideCooldown: number;
   /** Unit facing direction on the ground plane (last non-zero move input). */
   faceX: number;
   faceZ: number;
@@ -52,10 +61,10 @@ export interface PlayerState {
 
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
-  "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "faceX", "faceZ", "speedMul",
+  "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
 ] as const satisfies readonly (keyof PlayerState)[];
 
-export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false };
+export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
 
 /** A player standing on the ground at a spawn point. */
 export function spawnState(p: SpawnPoint, map: MapDef = MAP_1): PlayerState {
@@ -67,6 +76,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     x: 0, y: 0, z: 0, vy: 0,
     stamina: TUNING.staminaMax, sprintRest: 0,
     dive: DIVE_NONE, diveTimer: 0, diveCooldown: 0,
+    slide: 0, slideTimer: 0, slideBlend: 0, slideCooldown: 0,
     faceX: 0, faceZ: -1,
     speedMul: 1,
     ...init,
@@ -94,6 +104,7 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
     sprint: input?.sprint === true,
     jump: input?.jump === true,
     dive: input?.dive === true,
+    slide: input?.slide === true,
   };
 }
 
@@ -128,9 +139,21 @@ export function stepPlayer(
   // --- dive phases ---
   if (s.dive === DIVE_NONE) {
     s.diveCooldown = Math.max(0, s.diveCooldown - dt);
-    if (i.dive && grounded && s.diveCooldown <= EPS) {
+    if (i.dive && grounded && s.slide === 0 && s.diveCooldown <= EPS) {
       s.dive = DIVE_LUNGE;
       s.diveTimer = T.diveLungeTime;
+    }
+  }
+
+  // --- slide: only out of a sprint (moving, stamina left) on the ground ---
+  if (s.slide === 0) {
+    s.slideCooldown = Math.max(0, s.slideCooldown - dt);
+    if (i.slide && i.sprint && wantsMove && s.stamina > 0 && grounded && s.dive === DIVE_NONE && s.slideCooldown <= EPS) {
+      const len = Math.hypot(i.moveX, i.moveZ);
+      s.faceX = i.moveX / len;
+      s.faceZ = i.moveZ / len;
+      s.slide = 1;
+      s.slideTimer = T.slideTime;
     }
   }
 
@@ -154,14 +177,41 @@ export function stepPlayer(
       s.diveTimer = 0;
       s.diveCooldown = T.diveCooldown;
     }
-  } else if (wantsMove) {
-    sprinting = i.sprint && s.stamina > 0;
-    const speed = T.moveSpeed * s.speedMul * (sprinting ? T.sprintMultiplier : 1);
-    const len = Math.hypot(i.moveX, i.moveZ);
-    vx = i.moveX * speed;
-    vz = i.moveZ * speed;
-    s.faceX = i.moveX / len;
-    s.faceZ = i.moveZ / len;
+  } else if (s.slide === 1) {
+    // Straight along the facing at sprint speed; steering resumes in the blend afterwards.
+    sprinting = true;
+    const speed = T.moveSpeed * s.speedMul * T.sprintMultiplier;
+    vx = s.faceX * speed;
+    vz = s.faceZ * speed;
+    s.slideTimer -= dt;
+    if (s.slideTimer <= EPS) {
+      s.slide = 0;
+      s.slideTimer = 0;
+      s.slideBlend = T.slideBlendTime;
+      s.slideCooldown = T.slideCooldown;
+    }
+  } else {
+    let dirX = s.faceX;
+    let dirZ = s.faceZ;
+    let speed = 0;
+    if (wantsMove) {
+      sprinting = i.sprint && s.stamina > 0;
+      const len0 = Math.hypot(i.moveX, i.moveZ); // stick deflection scales speed
+      speed = T.moveSpeed * s.speedMul * (sprinting ? T.sprintMultiplier : 1) * Math.min(1, len0);
+      const len = Math.hypot(i.moveX, i.moveZ);
+      dirX = i.moveX / len;
+      dirZ = i.moveZ / len;
+      s.faceX = dirX;
+      s.faceZ = dirZ;
+    }
+    if (s.slideBlend > 0) {
+      // Ease from slide speed to what the input asks for, so ending a slide never jolts.
+      const k = Math.min(1, s.slideBlend / T.slideBlendTime);
+      speed = speed + (T.moveSpeed * s.speedMul * T.sprintMultiplier - speed) * k;
+      s.slideBlend = Math.max(0, s.slideBlend - dt);
+    }
+    vx = dirX * speed;
+    vz = dirZ * speed;
   }
   const attempt = (mx: number, mz: number): PlanPoint | null => {
     const p = resolve(map, s.x + mx, s.z + mz, s.y);
@@ -187,7 +237,7 @@ export function stepPlayer(
 
   // --- vertical ---
   const ground = surfaceHeight(map, s.x, s.z);
-  const jumping = i.jump && grounded && s.dive === DIVE_NONE;
+  const jumping = i.jump && grounded && s.dive === DIVE_NONE && s.slide === 0;
   if (jumping) s.vy = T.jumpVelocity;
   // Walking down a slope keeps the feet on it; only steeper drops (cliffs) are a fall.
   if (grounded && !jumping && s.y - ground <= MAX_STEP_UP) s.y = ground;

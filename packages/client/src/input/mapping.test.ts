@@ -19,8 +19,8 @@ describe("keyboard and mouse", () => {
     expect(Math.hypot(f.moveX, f.moveZ)).toBeCloseTo(1);
   });
   it("maps action keys and mouse look", () => {
-    const f = keyboardMouseToFrame({ ...keys("ShiftLeft", "Space", "KeyE", "KeyV", "KeyX"), mouseDX: 100, mouseDY: -40 });
-    expect(f).toMatchObject({ sprint: true, jump: true, dive: true, quickChat: true, spectateCycle: 1 });
+    const f = keyboardMouseToFrame({ ...keys("ShiftLeft", "Space", "KeyE", "KeyC", "KeyV", "KeyX"), mouseDX: 100, mouseDY: -40 });
+    expect(f).toMatchObject({ sprint: true, jump: true, dive: true, slide: true, quickChat: true, spectateCycle: 1 });
     expect(f.lookDX).toBeCloseTo(100 * MOUSE_SENSITIVITY);
     expect(f.lookDY).toBeCloseTo(-40 * MOUSE_SENSITIVITY);
   });
@@ -37,8 +37,8 @@ describe("gamepad", () => {
     expect(f.lookDY).toBeGreaterThan(0);
   });
   it("maps buttons the same for Xbox and PlayStation (standard layout)", () => {
-    expect(gamepadToFrame(pad(undefined, [0, 1, 10, 3, 4]), 0.016)).toMatchObject({
-      jump: true, dive: true, sprint: true, quickChat: true, spectateCycle: -1,
+    expect(gamepadToFrame(pad(undefined, [0, 1, 10, 11, 3, 4]), 0.016)).toMatchObject({
+      jump: true, dive: true, sprint: true, slide: true, quickChat: true, spectateCycle: -1,
     });
   });
   it("tolerates a missing axis or button", () => {

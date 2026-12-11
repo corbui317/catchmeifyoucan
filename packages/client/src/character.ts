@@ -91,7 +91,7 @@ export class CartoonCharacter implements CharacterVisual {
     const k = MODEL_SCALE;
     this.tilt.position.y = (HIPS + p.bob - this.lie * 0.2 - (p.pitch > 1 ? 0.12 : 0)) * k;
     // Diving lays the long body flat: slide it back so its middle, not its hips, sits over the collision circle.
-    this.tilt.position.z = Math.sin(Math.min(1, Math.abs(p.pitch) / (Math.PI / 2)) * (Math.PI / 2)) * 0.3 * k;
+    this.tilt.position.z = Math.sign(p.pitch) * Math.sin(Math.min(1, Math.abs(p.pitch) / (Math.PI / 2)) * (Math.PI / 2)) * 0.3 * k;
     this.cue.update(dt);
   }
 

@@ -143,6 +143,69 @@ describe("dive", () => {
   });
 });
 
+describe("slide", () => {
+  const sprinting = (o: Partial<PlayerState> = {}) => createPlayerState({ faceX: 1, faceZ: 0, ...o });
+  const step = (s: PlayerState, i: PlayerInput) => stepPlayer(s, i, TICK_DT, OPEN);
+  const go = { moveX: 1, sprint: true, slide: true };
+  const sprintSpeed = TUNING.moveSpeed * TUNING.sprintMultiplier;
+
+  it("starts only while sprinting and moving", () => {
+    expect(step(sprinting(), inp({ ...go, sprint: false })).slide).toBe(0);
+    expect(step(sprinting(), inp({ ...go, moveX: 0 })).slide).toBe(0);
+    expect(step(sprinting(), inp(go)).slide).toBe(1);
+  });
+  it("needs stamina and the ground", () => {
+    expect(step(sprinting({ stamina: 0 }), inp(go)).slide).toBe(0);
+    const air = step(sprinting(), inp({ jump: true }));
+    expect(step(air, inp(go)).slide).toBe(0);
+  });
+  it("keeps sprint speed for about 0.7 s and drains stamina at the sprint rate", () => {
+    const ticks = secs(TUNING.slideTime);
+    const s = run(sprinting(), ticks, go);
+    expect(s.x).toBeCloseTo(sprintSpeed * ticks * TICK_DT, 5);
+    expect(s.stamina).toBeCloseTo(1 - TUNING.staminaDrainPerSec * ticks * TICK_DT, 5);
+    expect(s.slide).toBe(0);
+  });
+  it("cannot jump or dive mid-slide", () => {
+    const s = run(sprinting(), 3, go);
+    const n = step(s, inp({ ...go, jump: true, dive: true }));
+    expect(n.y).toBe(0);
+    expect(n.dive).toBe(DIVE_NONE);
+  });
+  it("blends back to run speed without a jump in speed", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    const speeds: number[] = [];
+    for (let n = 0; n < secs(TUNING.slideBlendTime) + 2; n++) {
+      const before = s.x;
+      s = step(s, inp({ moveX: 1 }));
+      speeds.push((s.x - before) / TICK_DT);
+    }
+    expect(speeds[0]).toBeLessThanOrEqual(sprintSpeed + 1e-6);
+    for (let n = 1; n < speeds.length; n++) expect(speeds[n - 1]! - speeds[n]!).toBeLessThan(sprintSpeed / 3);
+    expect(speeds.at(-1)).toBeCloseTo(TUNING.moveSpeed, 5);
+  });
+  it("continues into a sprint when sprint is still held", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    s = run(s, secs(TUNING.slideBlendTime) + 1, { moveX: 1, sprint: true });
+    const before = s.x;
+    s = step(s, inp({ moveX: 1, sprint: true }));
+    expect((s.x - before) / TICK_DT).toBeCloseTo(sprintSpeed, 5);
+  });
+  it("has a 1 s cooldown after it ends", () => {
+    let s = run(sprinting(), secs(TUNING.slideTime), go);
+    expect(s.slide).toBe(0);
+    expect(step(s, inp(go)).slide).toBe(0);
+    s = run(s, secs(TUNING.slideCooldown) - 2, { moveX: 1, sprint: true });
+    expect(step(s, inp(go)).slide).toBe(0);
+    s = step(s, inp({ moveX: 1, sprint: true }));
+    expect(step(s, inp(go)).slide).toBe(1);
+  });
+  it("works for the chaser's speed multiplier too", () => {
+    const s = run(sprinting({ speedMul: TUNING.chaserSpeedMultiplier }), 3, go);
+    expect(s.x).toBeCloseTo(sprintSpeed * TUNING.chaserSpeedMultiplier * 3 * TICK_DT, 5);
+  });
+});
+
 describe("sanitizeInput", () => {
   it("replaces junk and clamps length", () => {
     expect(sanitizeInput({ moveX: NaN, moveZ: Infinity })).toMatchObject({ moveX: 0, moveZ: 0, sprint: false });
