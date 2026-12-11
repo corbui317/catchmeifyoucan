@@ -75,6 +75,15 @@ export class PadState extends Schema {
 }
 defineTypes(PadState, { x: "number", y: "number", z: "number", full: "boolean", refillLeft: "number", kind: "string" });
 
+/** A smoke cloud: where it sits and the seconds it has left. */
+export class SmokeState extends Schema {
+  x = 0;
+  y = 0;
+  z = 0;
+  left = 0;
+}
+defineTypes(SmokeState, { x: "number", y: "number", z: "number", left: "number" });
+
 export class GameState extends Schema {
   players = new MapSchema<Player>();
   hostId = "";
@@ -96,6 +105,8 @@ export class GameState extends Schema {
   powerups = true;
   /** This round's pickup pads; empty outside a round or when power-ups are off. */
   pads = new ArraySchema<PadState>();
+  /** Smoke clouds in play. */
+  smokes = new ArraySchema<SmokeState>();
 }
 defineTypes(GameState, {
   players: { map: Player },
@@ -110,4 +121,5 @@ defineTypes(GameState, {
   roundsPlayed: "number",
   powerups: "boolean",
   pads: [PadState],
+  smokes: [SmokeState],
 });

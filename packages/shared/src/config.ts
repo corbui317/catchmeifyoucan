@@ -86,6 +86,12 @@ export const TUNING = {
   /** Height above a player's feet that a shot starts from: the orbit camera's pivot, which the crosshair ray passes through. */
   aimOriginHeight: 1.5 * PLAYER_SCALE,
 
+  /** Smoke bomb: farthest a throw lands from the thrower, cloud radius and height, and how long a cloud lasts (units, seconds). */
+  smokeThrowRange: 5,
+  smokeRadius: 2.5,
+  smokeHeight: 4,
+  smokeSeconds: 8,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 
