@@ -64,6 +64,13 @@ export const TUNING = {
   /** Seconds the double-jump power-up lasts. */
   doubleJumpSeconds: 10,
 
+  /** Climbing speed on a ladder (units/s). */
+  ladderSpeed: 3,
+  /** Seconds after letting go of or stepping off a ladder before it can be grabbed again. */
+  ladderRegrabSeconds: 0.4,
+  /** Upward speed when jumping off a ladder (units/s). */
+  ladderJumpOffVelocity: 4,
+
   /** Half the side length of the (temporary) square play area. */
   arenaHalfSize: 20,
 
