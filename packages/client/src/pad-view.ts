@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { TUNING } from "@catchme/shared";
 import { toonGradient } from "./toon";
-import { padCountdown } from "./hud-rules";
+import { POWER_UP_COLORS, padCountdown } from "./hud-rules";
 
 /** What the view needs to know about a pad; matches the synced pad state. */
 export interface PadInfo {
@@ -13,7 +13,6 @@ export interface PadInfo {
   kind: string;
 }
 
-const KIND_COLORS: Record<string, number> = { doubleJump: 0xffd23f };
 const EMPTY_COLOR = 0x8d99ae;
 
 const toon = (color: number) => new THREE.MeshToonMaterial({ color, gradientMap: toonGradient() });
@@ -47,12 +46,12 @@ export class PadView {
     pads.forEach((info, i) => {
       const m = this.pads[i]!;
       m.base.position.set(info.x, info.y + 0.09, info.z);
-      (m.base.material as THREE.MeshToonMaterial).color.setHex(info.full ? (KIND_COLORS[info.kind] ?? 0xffffff) : EMPTY_COLOR);
+      (m.base.material as THREE.MeshToonMaterial).color.setHex(info.full ? (POWER_UP_COLORS[info.kind] ?? 0xffffff) : EMPTY_COLOR);
       m.icon.visible = info.full;
       if (info.full) {
         m.icon.position.set(info.x, info.y + 1.3 + Math.sin(time * 2 + i) * 0.15, info.z);
         m.icon.rotation.y = time * 1.5;
-        (m.icon.material as THREE.MeshToonMaterial).color.setHex(KIND_COLORS[info.kind] ?? 0xffffff);
+        (m.icon.material as THREE.MeshToonMaterial).color.setHex(POWER_UP_COLORS[info.kind] ?? 0xffffff);
       }
       const cd = padCountdown(info);
       const p = this.at.set(info.x, info.y + 1.2, info.z).project(camera);

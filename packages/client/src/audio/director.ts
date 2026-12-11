@@ -10,6 +10,8 @@ export interface AudioPlayer {
   /** 0 none, 1 lunge, 2 ground. */
   dive: number;
   slide: number;
+  /** 1 while on a ladder. */
+  climb?: number;
 }
 
 export interface AudioFrame {
@@ -23,6 +25,8 @@ export interface AudioFrame {
   myDive: number;
   /** Own slide state (from prediction). */
   mySlide: number;
+  /** Own ladder state (from prediction). */
+  myClimb?: number;
   players: Map<string, AudioPlayer>;
   /** Pickup pads, in a fixed order; a change of `full` makes the take or refill sound. Omit when there are none. */
   pads?: Array<{ x: number; y: number; z: number; full: boolean }>;
@@ -33,7 +37,12 @@ interface Track {
   caught: boolean;
   dive: number;
   slide: number;
+  /** Height at the last rung sound while climbing, or null when off a ladder. */
+  rungY: number | null;
 }
+
+/** Height climbed between ladder rung sounds. */
+export const RUNG_SPACING = 0.6;
 
 /** Turns per-frame game state into sound triggers. */
 export class AudioDirector {
@@ -53,15 +62,27 @@ export class AudioDirector {
     for (const [id, p] of f.players) {
       let t = this.tracks.get(id);
       if (!t) {
-        t = { steps: new StepTracker(), caught: p.caught, dive: 0, slide: 0 };
+        t = { steps: new StepTracker(), caught: p.caught, dive: 0, slide: 0, rungY: null };
         this.tracks.set(id, t);
       }
       const gain = positionalGain(dist(p));
-      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
+      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z, p.pos.y)) < 0.15;
       const dive = id === f.myId ? f.myDive : p.dive;
       const slide = id === f.myId ? f.mySlide : p.slide;
-      if (!p.caught && dive === 0 && slide === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
-      else if (p.caught || dive !== 0 || slide !== 0) t.steps.reset();
+      const climbing = (id === f.myId ? f.myClimb ?? p.climb ?? 0 : p.climb ?? 0) > 0 && !p.caught;
+      if (climbing) {
+        // A rung sound for every RUNG_SPACING climbed (up or down), and one on the grab.
+        if (t.rungY === null) t.rungY = p.pos.y;
+        if (Math.abs(p.pos.y - t.rungY) >= RUNG_SPACING) {
+          t.rungY = p.pos.y;
+          this.engine.ladderRung(gain);
+        }
+        t.steps.reset();
+      } else {
+        t.rungY = null;
+        if (!p.caught && dive === 0 && slide === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
+        else if (p.caught || dive !== 0 || slide !== 0) t.steps.reset();
+      }
       if (dive === 1 && t.dive !== 1) this.engine.dive(gain);
       if (p.caught && !t.caught) this.engine.catchSound(Math.max(gain, id === f.myId ? 1 : 0));
       if (slide === 1 && t.slide !== 1 && !p.caught) this.engine.slide(gain);
