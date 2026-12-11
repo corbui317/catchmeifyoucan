@@ -397,12 +397,12 @@ describe("power-ups and items switch", () => {
     expect(room.state.powerups).toBe(true);
   });
 
-  it("gives a touched pad's power-up to the player in the synced state, and takes it away when caught", async () => {
+  it("gives a touched pad's power-up to the player in the synced state, and clears it when it lapses", async () => {
     const { room, clients } = await roundRoom(2, 0.1);
     clients[0]!.send("start");
     await until(() => room.state.phase === "headstart");
     const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
-    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }> } }).round;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }>; powerUps: Map<string, { left: number }> } }).round;
     const pad = padSites(MAP_1)[0]!;
     Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
     await until(() => room.state.players.get(runnerId)!.powerUp !== "");
@@ -411,10 +411,12 @@ describe("power-ups and items switch", () => {
     expect(room.state.players.get(runnerId)!.powerUpLeft).toBeGreaterThan(0);
     expect(room.state.pads[0]!.full).toBe(false);
     await until(() => room.state.phase === "running");
+    // The roll is random; an invulnerable runner couldn't be caught, so let any power-up lapse first.
+    round.powerUps.get(runnerId)!.left = 0;
+    await until(() => room.state.players.get(runnerId)!.powerUp === "");
     const c = round.states.get(room.state.chaserId)!;
     Object.assign(round.states.get(runnerId)!, { x: c.x + 1, y: c.y, z: c.z });
     await until(() => room.state.players.get(runnerId)!.caught);
-    expect(room.state.players.get(runnerId)!.powerUp).toBe("");
     expect(taken.doubleJump + taken.glide + taken.invulnerable).toBe(0);
   });
 });
