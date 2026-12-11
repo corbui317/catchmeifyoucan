@@ -60,6 +60,10 @@ export interface PlayerState {
   speedMul: number;
   /** 1 while the double-jump power-up is active (set by the server's round rules), else 0. */
   doubleJump: number;
+  /** 1 while the glide power-up is active: holding jump in a fall caps its speed. */
+  glide: number;
+  /** 1 while the invulnerability power-up is active: a runner can't be caught, a chaser can't be stunned. */
+  invulnerable: number;
   /** 1 once the extra air jump has been spent this airtime. */
   airJumpUsed: number;
   /** 1 if jump was held on the previous tick, so an air jump needs a fresh press. */
@@ -73,7 +77,7 @@ export interface PlayerState {
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
   "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
-  "doubleJump", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown",
+  "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown",
 ] as const satisfies readonly (keyof PlayerState)[];
 
 export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
@@ -91,7 +95,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     slide: 0, slideTimer: 0, slideBlend: 0, slideCooldown: 0,
     faceX: 0, faceZ: -1,
     speedMul: 1,
-    doubleJump: 0, airJumpUsed: 0, jumpHeld: 0,
+    doubleJump: 0, glide: 0, invulnerable: 0, airJumpUsed: 0, jumpHeld: 0,
     climb: 0, ladderCooldown: 0,
     ...init,
   };
@@ -285,6 +289,8 @@ export function stepPlayer(
   if (grounded && !jumping && s.y - ground <= MAX_STEP_UP) s.y = ground;
   if (s.vy > 0 || s.y > ground + EPS) {
     s.vy -= T.gravity * dt;
+    // Gliding: holding jump in a fall slows it to a steady drift.
+    if (s.glide > 0 && i.jump && s.vy < -T.glideFallSpeed) s.vy = -T.glideFallSpeed;
     s.y += s.vy * dt;
   }
   if (s.y <= ground + EPS && s.vy <= 0) {

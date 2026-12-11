@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPowerUp,
+  DEFAULT_ODDS, MAP_1, MAP_2, PLAYER_RADIUS, PickupField, TUNING, groundHeight, padSites, pushOutOfMapCover, pushOutOfWall, rollPowerUp,
 } from "./index";
 
 describe("pad sites", () => {
@@ -45,6 +45,12 @@ describe("rolling a pickup", () => {
   it("picks by weight and treats a 0 weight as absent", () => {
     expect(rollPowerUp({ doubleJump: 1 }, () => 0.99)).toBe("doubleJump");
     expect(rollPowerUp({ doubleJump: 0 }, () => 0.5)).toBeUndefined();
+    expect(rollPowerUp({ glide: 1 }, () => 0.5)).toBe("glide");
+    expect(rollPowerUp({ invulnerable: 1 }, () => 0.5)).toBe("invulnerable");
+  });
+  it("rolls all three power-ups from the default odds", () => {
+    const seen = [0.1, 0.5, 0.9].map((r) => rollPowerUp(DEFAULT_ODDS, () => r));
+    expect(seen).toEqual(["doubleJump", "glide", "invulnerable"]);
   });
 });
 
