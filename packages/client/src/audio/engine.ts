@@ -88,6 +88,12 @@ export class AudioEngine {
     this.burst(this.ctx.currentTime, 0.35, 0.7 * gain, 400, 2500, 0.8);
   }
 
+  /** Low scrape-whoosh as a slide starts. */
+  slide(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    this.burst(this.ctx.currentTime, 0.6, 0.6 * gain, 1800, 300, 0.6);
+  }
+
   catchSound(gain = 1) {
     if (!this.ctx || gain < 0.01) return;
     const t = this.ctx.currentTime;

@@ -1,4 +1,4 @@
-import { groundHeight, type MapDef } from "@catchme/shared";
+import { surfaceHeight, type MapDef } from "@catchme/shared";
 import type { AudioEngine } from "./engine";
 import { StepTracker, heartbeatInterval, positionalGain } from "./mix";
 
@@ -9,6 +9,7 @@ export interface AudioPlayer {
   caught: boolean;
   /** 0 none, 1 lunge, 2 ground. */
   dive: number;
+  slide: number;
 }
 
 export interface AudioFrame {
@@ -20,6 +21,8 @@ export interface AudioFrame {
   myId: string;
   /** Own dive state (from prediction, which leads the server). */
   myDive: number;
+  /** Own slide state (from prediction). */
+  mySlide: number;
   players: Map<string, AudioPlayer>;
   /** Pickup pads, in a fixed order; a change of `full` makes the take or refill sound. Omit when there are none. */
   pads?: Array<{ x: number; y: number; z: number; full: boolean }>;
@@ -29,6 +32,7 @@ interface Track {
   steps: StepTracker;
   caught: boolean;
   dive: number;
+  slide: number;
 }
 
 /** Turns per-frame game state into sound triggers. */
@@ -49,17 +53,20 @@ export class AudioDirector {
     for (const [id, p] of f.players) {
       let t = this.tracks.get(id);
       if (!t) {
-        t = { steps: new StepTracker(), caught: p.caught, dive: 0 };
+        t = { steps: new StepTracker(), caught: p.caught, dive: 0, slide: 0 };
         this.tracks.set(id, t);
       }
       const gain = positionalGain(dist(p));
-      const grounded = Math.abs(p.pos.y - groundHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
+      const grounded = Math.abs(p.pos.y - surfaceHeight(f.map, p.pos.x, p.pos.z)) < 0.15;
       const dive = id === f.myId ? f.myDive : p.dive;
-      if (!p.caught && dive === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
-      else if (p.caught || dive !== 0) t.steps.reset();
+      const slide = id === f.myId ? f.mySlide : p.slide;
+      if (!p.caught && dive === 0 && slide === 0 && t.steps.update(p.pos, grounded)) this.engine.footstep(gain);
+      else if (p.caught || dive !== 0 || slide !== 0) t.steps.reset();
       if (dive === 1 && t.dive !== 1) this.engine.dive(gain);
       if (p.caught && !t.caught) this.engine.catchSound(Math.max(gain, id === f.myId ? 1 : 0));
+      if (slide === 1 && t.slide !== 1 && !p.caught) this.engine.slide(gain);
       t.dive = dive;
+      t.slide = slide;
       t.caught = p.caught;
     }
 

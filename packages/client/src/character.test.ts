@@ -35,12 +35,13 @@ function visibleTop(root: THREE.Object3D) {
   return box.max.y;
 }
 
-const base: PoseInput = { speed: 0, airborne: false, dive: 0, caught: false, phase: 0 };
+const base: PoseInput = { speed: 0, airborne: false, dive: 0, slide: 0, caught: false, phase: 0 };
 const poses: [string, PoseInput][] = [
   ["idle", base],
   ["jump", { ...base, airborne: true }],
   ["dive lunge", { ...base, dive: 1 }],
   ["dive ground", { ...base, dive: 2 }],
+  ["slide", { ...base, slide: 1, speed: 9.6 }],
   ...[0, 0.8, 1.6, 2.4, 3.2, 4, 4.8, 5.6].map((phase): [string, PoseInput] => [`run ${phase}`, { ...base, speed: 8, phase }]),
 ];
 
