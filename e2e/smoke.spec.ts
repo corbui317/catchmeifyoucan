@@ -30,6 +30,11 @@ test("creates a room, joins it from a second page, and starts a round", async ({
     await expect(page.locator("#list")).toContainText("Guest");
   }
 
+  // Both stand in the walkable lobby room; the side panel is the slim lobby overlay with host controls.
+  await expect(host.locator("#lobby #copy")).toBeVisible();
+  await expect(host.locator("#lobby #start")).toBeVisible();
+  await expect(guest.locator("#lobby #start")).toBeHidden();
+
   // The host starts a round: both pages leave the lobby and show a role banner.
   await host.click("#start");
   for (const page of [host, guest]) {
