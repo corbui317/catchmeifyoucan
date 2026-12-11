@@ -43,6 +43,8 @@ export const TUNING = {
   slideBlendTime: 0.25,
   /** Seconds after a slide ends before another may start. */
   slideCooldown: 1,
+  /** Longest a slide may run past slideTime to get clear of an opening (seconds). */
+  slideMaxExtension: 1,
 
   /** Seconds the chaser is frozen at the start of a round while runners scatter. */
   headStartSeconds: 5,
@@ -63,6 +65,19 @@ export const TUNING = {
   padRefillSeconds: 30,
   /** Seconds the double-jump power-up lasts. */
   doubleJumpSeconds: 10,
+  /** Seconds the glide power-up lasts. */
+  glideSeconds: 10,
+  /** Fastest fall (units/s) while gliding with jump held. */
+  glideFallSpeed: 2,
+  /** Seconds the invulnerability power-up lasts. */
+  invulnerableSeconds: 6,
+
+  /** Climbing speed on a ladder (units/s). */
+  ladderSpeed: 3,
+  /** Seconds after letting go of or stepping off a ladder before it can be grabbed again. */
+  ladderRegrabSeconds: 0.4,
+  /** Upward speed when jumping off a ladder (units/s). */
+  ladderJumpOffVelocity: 4,
 
   /** Pistol: hitscan range, stun and knockdown length, and the height of the body a shot can hit (units, seconds). */
   pistolRange: 40,

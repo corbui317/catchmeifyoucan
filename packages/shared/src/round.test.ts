@@ -265,7 +265,7 @@ describe("pickup pads", () => {
   const pad = padSites(MAP_1)[0]!;
   const onPad = (r: Round, id: string, p = pad) => Object.assign(r.states.get(id)!, { x: p.x, y: p.y, z: p.z, vy: 0 });
   const padRound = (runners = ["r1", "r2"], extra: Partial<RoundOptions> = {}) =>
-    new Round({ chaserId: "c", runnerIds: runners, seconds: 300, rng: () => 0.5, odds: { doubleJump: 1 }, ...extra });
+    new Round({ chaserId: "c", runnerIds: runners, seconds: 300, rng: () => 0, ...extra });
 
   it("starts with every pad full, rolled from the room's odds", () => {
     const r = padRound();
@@ -333,6 +333,52 @@ describe("pickup pads", () => {
     expect(r.pickups.pads[0]!.full).toBe(false);
     run(r, 2);
     expect(r.pickups.pads[0]!.full).toBe(true);
+  });
+
+  it("gives glide or invulnerability by the roll, one power-up at a time", () => {
+    const r = padRound(["r1"], { rng: () => 0.5, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
+    onPad(r, "r1");
+    expect(r.step(NONE)).toContainEqual({ type: "pickup", playerId: "r1", padIndex: 0, kind: "glide" });
+    expect(r.states.get("r1")!.glide).toBe(1);
+    expect(r.powerUps.get("r1")).toEqual({ type: "glide", left: TUNING.glideSeconds });
+    const r2 = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
+    onPad(r2, "r1");
+    r2.step(NONE);
+    expect(r2.states.get("r1")!.invulnerable).toBe(1);
+    expect(r2.powerUps.get("r1")).toEqual({ type: "invulnerable", left: TUNING.invulnerableSeconds });
+    // Replacing invulnerability with glide switches the flags.
+    const r3 = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
+    onPad(r3, "r1");
+    r3.step(NONE);
+    r3.pickups.pads[1]!.kind = "glide";
+    onPad(r3, "r1", padSites(MAP_1)[1]!);
+    r3.step(NONE);
+    expect(r3.states.get("r1")).toMatchObject({ glide: 1, invulnerable: 0 });
+  });
+
+  it("invulnerability lasts 6 s and then wears off", () => {
+    const r = padRound(["r1"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
+    onPad(r, "r1");
+    r.step(NONE);
+    Object.assign(r.states.get("r1")!, { x: 0, z: -14 });
+    run(r, TUNING.invulnerableSeconds * TICK_RATE - 2);
+    expect(r.isInvulnerable("r1")).toBe(true);
+    run(r, 2);
+    expect(r.isInvulnerable("r1")).toBe(false);
+  });
+
+  it("an invulnerable runner can't be caught until it wears off", () => {
+    const r = padRound(["r1", "r2"], { rng: () => 0.9, odds: { doubleJump: 1, glide: 1, invulnerable: 1 } });
+    onPad(r, "r1");
+    r.step(NONE);
+    skipHeadStart(r);
+    const touch = () => { const c = r.states.get("c")!; Object.assign(r.states.get("r1")!, { x: c.x + 1, y: c.y, z: c.z }); };
+    r.powerUps.get("r1")!.left = 0.2;
+    touch();
+    run(r, 2);
+    expect(r.caught.has("r1")).toBe(false);
+    for (let n = 0; n < 20 && !r.caught.has("r1"); n++) { touch(); run(r, 1); }
+    expect(r.caught.has("r1")).toBe(true);
   });
 
   it("takes a caught runner's power-up away", () => {

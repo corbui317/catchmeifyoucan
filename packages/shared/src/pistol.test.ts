@@ -223,13 +223,24 @@ describe("firing the pistol", () => {
     expect(r.caught.has("r2")).toBe(true);
   });
 
-  it("wastes the shot on an invulnerable target", () => {
+  it("wastes the shot on a runner with the invulnerability power-up", () => {
     const r = shootout();
-    r.powerUps.set("r2", { type: "invulnerability" as PowerUpType, left: 6 });
+    r.powerUps.set("r2", { type: "invulnerable", left: TUNING.invulnerableSeconds });
+    r.states.get("r2")!.invulnerable = 1;
     const events = fire(r);
     expect(shots(events)).toEqual([expect.objectContaining({ shooterId: "r1", wasted: true })]);
     expect(r.states.get("r2")!.stun).toBe(0);
     expect(r.items.has("r1")).toBe(false);
+  });
+
+  it("wastes the shot on an invulnerable chaser, who is not stunned", () => {
+    const r = shootout();
+    put(r, "c", 4, 0);
+    put(r, "r2", 0, 12);
+    r.states.get("c")!.invulnerable = 1;
+    const events = fire(r);
+    expect(shots(events)).toEqual([expect.objectContaining({ shooterId: "r1", wasted: true })]);
+    expect(r.states.get("c")!.stun).toBe(0);
   });
 
   it("misses, still spending the pistol, when nobody is in the line", () => {

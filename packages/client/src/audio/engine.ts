@@ -94,6 +94,14 @@ export class AudioEngine {
     this.burst(this.ctx.currentTime, 0.6, 0.6 * gain, 1800, 300, 0.6);
   }
 
+  /** A hand or foot on a ladder rung: a short, dry knock. */
+  ladderRung(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(320, t, 0.07, 0.35 * gain, "triangle", this.sfxGain, 210);
+    this.burst(t, 0.04, 0.2 * gain, 2200, 900, 0.7);
+  }
+
   catchSound(gain = 1) {
     if (!this.ctx || gain < 0.01) return;
     const t = this.ctx.currentTime;
