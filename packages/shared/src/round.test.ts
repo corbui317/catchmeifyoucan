@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAP_1, NO_INPUT, type MapDef, PositionHistory, Round, TICK_RATE, TUNING, chaserViewLagMs, detectCatches, lagTicksFor, touching,
+  PLAYER_RADIUS, MAP_1, NO_INPUT, type MapDef, PositionHistory, Round, TICK_RATE, TUNING, chaserViewLagMs, detectCatches, lagTicksFor, touching,
   SCORING, scoreRound, type PlayerInput, type RoundEvent,
 } from "./index";
 
@@ -92,7 +92,7 @@ describe("catching", () => {
   });
 
   it("a near miss inside the forgiveness margin still counts, outside does not", () => {
-    const reach = 1 + TUNING.catchMargin;
+    const reach = PLAYER_RADIUS * 2 + TUNING.catchMargin;
     for (const [d, expected] of [[reach - 0.01, true], [reach + 0.05, false]] as const) {
       expect(touching({ x: 0, y: 0, z: 0 }, { x: d, y: 0, z: 0 })).toBe(expected);
     }

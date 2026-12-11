@@ -32,8 +32,30 @@ export interface RampDef {
   highY: number;
 }
 
+/**
+ * A gap cut into the bottom of a solid piece: from the ground up to `clearance` high, over
+ * `halfWidth` either side of `center`. `center` is the distance along the piece's length from its
+ * middle (walls, blocks) or an angle in radians (arcs). Data only for now; no collision uses it yet.
+ */
+export interface OpeningDef {
+  center: number;
+  halfWidth: number;
+  clearance: number;
+}
+
+/** Fields every solid piece (wall or cover) can carry. */
+export interface SolidPieceDef {
+  /**
+   * Whether the top of the piece can be stood on. A body whose feet are at or above the top is not
+   * blocked and lands on it; a body below it is blocked. Without it the piece blocks at any height.
+   */
+  walkableTop?: boolean;
+  /** Gaps from the ground up to a clearance height. */
+  openings?: OpeningDef[];
+}
+
 /** A solid wall: an oriented rectangle in plan view whose long axis points along `angle`. */
-export interface WallDef {
+export interface WallDef extends SolidPieceDef {
   x: number;
   z: number;
   angle: number;
@@ -43,7 +65,7 @@ export interface WallDef {
 }
 
 /** A round pillar: a solid vertical cylinder. */
-export interface PillarDef {
+export interface PillarDef extends SolidPieceDef {
   kind: "pillar";
   x: number;
   z: number;
@@ -55,7 +77,7 @@ export interface PillarDef {
  * A curved wall: an arc of the circle (`cx`, `cz`, `radius`) from `startAngle` to `endAngle`
  * (counter-clockwise, span under a full turn), `halfThickness` to each side, with round ends.
  */
-export interface ArcWallDef {
+export interface ArcWallDef extends SolidPieceDef {
   kind: "arc";
   cx: number;
   cz: number;
@@ -67,7 +89,7 @@ export interface ArcWallDef {
 }
 
 /** A block with rounded corners: an oriented rectangle whose long axis points along `angle`. */
-export interface RoundedBlockDef {
+export interface RoundedBlockDef extends SolidPieceDef {
   kind: "block";
   x: number;
   z: number;
@@ -269,20 +291,74 @@ export function pushOutOfCover(c: CoverDef, x: number, z: number, radius: number
  * Each cover piece with its bounding circle, computed once per map, so collision can skip pieces
  * that are nowhere near a body before doing the exact test.
  */
-const coverIndexes = new WeakMap<MapDef, ReadonlyArray<{ piece: CoverDef; bounds: { x: number; z: number; radius: number } }>>();
+const coverIndexes = new WeakMap<MapDef, ReadonlyArray<{ piece: CoverDef; bounds: { x: number; z: number; radius: number }; top: number }>>();
 function coverIndex(map: MapDef) {
   let index = coverIndexes.get(map);
   if (!index) {
-    index = (map.cover ?? []).map((piece) => ({ piece, bounds: coverBounds(piece) }));
+    index = (map.cover ?? []).map((piece) => {
+      const bounds = coverBounds(piece);
+      return { piece, bounds, top: groundHeight(map, bounds.x, bounds.z) + piece.height };
+    });
     coverIndexes.set(map, index);
   }
   return index;
 }
 
-/** Push a circle out of every piece of the map's cover it overlaps; distant pieces cost one distance check. */
-export function pushOutOfMapCover(map: MapDef, x: number, z: number, radius: number): PlanPoint {
+/** How far below a top a body's feet may be and still count as standing on it. */
+const TOP_TOLERANCE = 1e-4;
+
+/**
+ * Whether a piece with the given top blocks a body whose feet are at `feetY`. Without a walkable
+ * top it always blocks; with one, only a body below the top is blocked. `feetY` undefined means
+ * "any height" (always blocks).
+ */
+export function blocksAtHeight(top: number, walkableTop: boolean | undefined, feetY: number | undefined): boolean {
+  return !walkableTop || feetY === undefined || feetY < top - TOP_TOLERANCE;
+}
+
+/** Top height of a wall: the ground at its center plus its height. */
+export function wallTop(map: MapDef, wall: WallDef): number {
+  return groundHeight(map, wall.x, wall.z) + wall.height;
+}
+
+/** Push a circle out of every wall of the map that blocks a body at `feetY` (any height if omitted). */
+export function pushOutOfMapWalls(map: MapDef, x: number, z: number, radius: number, feetY?: number): PlanPoint {
   let p = { x, z };
-  for (const { piece, bounds } of coverIndex(map)) {
+  for (const wall of map.walls) {
+    if (blocksAtHeight(wallTop(map, wall), wall.walkableTop, feetY)) p = pushOutOfWall(wall, p.x, p.z, radius);
+  }
+  return p;
+}
+
+/**
+ * Height of what a body standing at (x, z) rests on: the terrain, or the walkable top of a wall or
+ * cover piece whose footprint contains (x, z), whichever is higher.
+ */
+export function surfaceHeight(map: MapDef, x: number, z: number): number {
+  let y = groundHeight(map, x, z);
+  for (const wall of map.walls) {
+    if (!wall.walkableTop) continue;
+    const { u, v } = toFrame(wall, x, z);
+    if (Math.abs(u) <= wall.halfLength && Math.abs(v) <= wall.halfThickness) y = Math.max(y, wallTop(map, wall));
+  }
+  for (const { piece, bounds, top } of coverIndex(map)) {
+    if (!piece.walkableTop || top <= y) continue;
+    const dx = x - bounds.x;
+    const dz = z - bounds.z;
+    if (dx * dx + dz * dz > bounds.radius * bounds.radius) continue;
+    if (distanceToCover(piece, x, z) < 0) y = top;
+  }
+  return y;
+}
+
+/**
+ * Push a circle out of every piece of the map's cover it overlaps (only those that block a body at
+ * `feetY`, or all of them if omitted); distant pieces cost one distance check.
+ */
+export function pushOutOfMapCover(map: MapDef, x: number, z: number, radius: number, feetY?: number): PlanPoint {
+  let p = { x, z };
+  for (const { piece, bounds, top } of coverIndex(map)) {
+    if (!blocksAtHeight(top, piece.walkableTop, feetY)) continue;
     const reach = bounds.radius + radius;
     const dx = p.x - bounds.x;
     const dz = p.z - bounds.z;
@@ -401,6 +477,7 @@ function buildBowlMap(): MapDef {
         halfLength: spec.halfLength,
         halfThickness: 0.5,
         height: 2,
+        walkableTop: true,
       });
     }
   }
@@ -468,12 +545,12 @@ function buildTerracedBowlMap(): MapDef {
       const z = Math.sin(polar) * r;
       const kind = kinds[n++ % kinds.length]!;
       if (kind === "pillar") {
-        cover.push({ kind, x, z, radius: 1.3 + random() * 0.6, height: 4 });
+        cover.push({ kind, x, z, radius: 1.3 + random() * 0.6, height: 4, walkableTop: true });
       } else if (kind === "arc") {
         const span = (7 + random() * 3) / r; // 7-10 units of wall
-        cover.push({ kind, cx: 0, cz: 0, radius: r, startAngle: polar - span / 2, endAngle: polar + span / 2, halfThickness: 0.6, height: 3.5 });
+        cover.push({ kind, cx: 0, cz: 0, radius: r, startAngle: polar - span / 2, endAngle: polar + span / 2, halfThickness: 0.6, height: 3.5, walkableTop: true });
       } else {
-        cover.push({ kind, x, z, angle: random() * Math.PI, halfX: 2 + random(), halfZ: 1.5 + random() * 0.5, cornerRadius: 0.8, height: 3.5 });
+        cover.push({ kind, x, z, angle: random() * Math.PI, halfX: 2 + random(), halfZ: 1.5 + random() * 0.5, cornerRadius: 0.8, height: 3.5, walkableTop: true });
       }
     }
   });

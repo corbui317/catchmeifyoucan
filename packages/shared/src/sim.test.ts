@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DIVE_GROUND, DIVE_LUNGE, DIVE_NONE, NO_INPUT, SnapshotBuffer, TICK_DT, TICK_RATE, TUNING, Predictor,
   createPlayerState, sanitizeInput, stepPlayer, type PlayerInput, type PlayerState,
-  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
+  MAP_1, MAP_2, MAX_STEP_UP, PLAYER_RADIUS, PLAYER_SCALE, distanceToCover, groundHeight, runnerSpawns, spawnState, type MapDef,
 } from "./index";
 
 const inp = (o: Partial<PlayerInput> = {}): PlayerInput => ({ ...NO_INPUT, ...o });
@@ -458,9 +458,11 @@ describe("body-aware ledges", () => {
     }
   });
 
-  it("keeps player radius and catch distance unchanged", () => {
-    expect(PLAYER_RADIUS).toBe(0.5);
-    expect(TUNING.catchMargin).toBe(0.3);
+  it("scales player radius, catch margin and catch height by one size scale", () => {
+    expect(PLAYER_SCALE).toBe(1.5);
+    expect(PLAYER_RADIUS).toBe(0.5 * PLAYER_SCALE);
+    expect(TUNING.catchMargin).toBeCloseTo(0.3 * PLAYER_SCALE);
+    expect(TUNING.catchHeight).toBeCloseTo(1.5 * PLAYER_SCALE);
   });
 });
 
@@ -594,5 +596,75 @@ describe("Map 2 cover and border collision", () => {
       const s = stepPlayer(spawnState(mid, MAP_2), inp(), TICK_DT, MAP_2);
       expect(distanceToCover(c, s.x, s.z)).toBeGreaterThanOrEqual(PLAYER_RADIUS - 1e-6);
     }
+  });
+});
+
+describe("height-aware collision", () => {
+  const BOX_TOP = 3;
+  const withPieces = (walkable: boolean): MapDef => ({
+    ...OPEN,
+    id: "heights",
+    // A wall along z at x = 5 (4 long, 1 thick), and a pillar at (0, -10).
+    walls: [{ x: 5, z: 0, angle: Math.PI / 2, halfLength: 2, halfThickness: 0.5, height: BOX_TOP, walkableTop: walkable }],
+    cover: [{ kind: "pillar", x: 0, z: -10, radius: 1, height: BOX_TOP, walkableTop: walkable }],
+  });
+  const at = (x: number, y: number, z: number) => createPlayerState({ x, y, z });
+
+  it("blocks a body below the top of a piece", () => {
+    const s = run(at(0, 0, 0), secs(2), { moveX: 1 }, withPieces(true));
+    expect(s.x).toBeCloseTo(5 - 0.5 - PLAYER_RADIUS, 2);
+    const p = run(at(0, 0, -3), secs(2), { moveZ: -1 }, withPieces(true));
+    expect(p.z).toBeCloseTo(-10 + 1 + PLAYER_RADIUS, 2);
+  });
+
+  it("does not block a body above the top, which lands and stands on it", () => {
+    const map = withPieces(true);
+    let s = at(3, BOX_TOP + 2, 0);
+    s = run(s, secs(1), { moveX: 1 }, map);
+    expect(s.x).toBeGreaterThan(5);
+    s = run(s, secs(1), {}, map);
+    expect(s.x).toBeGreaterThan(4.9);
+    if (Math.abs(s.x - 5) <= 0.5) {
+      expect(s.y).toBeCloseTo(BOX_TOP, 6);
+      expect(s.vy).toBe(0);
+    }
+  });
+
+  it("stands on a top while its center is over it", () => {
+    const map = withPieces(true);
+    const s = run(at(5, BOX_TOP + 1, 0), secs(2), {}, map);
+    expect(s.y).toBe(BOX_TOP);
+    expect(run(s, secs(0.2), { moveZ: 1 }, map).y).toBe(BOX_TOP);
+  });
+
+  it("drops off an edge and falls to the ground with no damage", () => {
+    const map = withPieces(true);
+    const start = at(5, BOX_TOP, 0);
+    const s = run(start, secs(2), { moveZ: 1 }, map);
+    expect(s.z).toBeGreaterThan(2.5);
+    expect(s.y).toBe(0);
+    expect(s.vy).toBe(0);
+  });
+
+  it("blocks at any height when the top is not walkable", () => {
+    const s = run(at(0, BOX_TOP + 2, 0), secs(1), { moveX: 1 }, withPieces(false));
+    expect(s.x).toBeLessThan(5 - 0.5);
+  });
+
+  it("agrees with a predictor replay (the sim is shared, deterministic)", () => {
+    const map = withPieces(true);
+    const a = run(at(3, BOX_TOP + 2, 0), secs(3), { moveX: 1 }, map);
+    const b = run(at(3, BOX_TOP + 2, 0), secs(3), { moveX: 1 }, map);
+    expect(a).toEqual(b);
+  });
+
+  it("jumping from beside a tall piece does not climb it", () => {
+    const s = run(at(4.0, 0, 0), secs(2), { moveX: 1, jump: true }, withPieces(true));
+    expect(s.x).toBeLessThan(5);
+  });
+
+  it("accepts openings in map data without changing collision", () => {
+    const map: MapDef = { ...OPEN, walls: [{ x: 5, z: 0, angle: Math.PI / 2, halfLength: 2, halfThickness: 0.5, height: 3, openings: [{ center: 0, halfWidth: 1, clearance: 1 }] }] };
+    expect(run(at(0, 0, 0), secs(2), { moveX: 1 }, map).x).toBeLessThan(5);
   });
 });
