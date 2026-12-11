@@ -21,7 +21,7 @@ export function staminaRing(role: string, phase: string, caught: boolean, stamin
 }
 
 /** Short icon text for each power-up, shown inside its HUD ring. */
-export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒" };
+export const POWER_UP_LABELS: Record<string, string> = { doubleJump: "2×⤒", glide: "🪂", invulnerable: "🛡" };
 
 /**
  * The power-up ring beside the stamina ring: the icon plus how much of its time is left (1 = just taken).
