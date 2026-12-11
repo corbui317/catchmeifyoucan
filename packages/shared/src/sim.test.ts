@@ -718,3 +718,26 @@ describe("height-aware collision", () => {
     expect(run(at(0, 0, 0), secs(2), { moveX: 1 }, map).x).toBeLessThan(5);
   });
 });
+
+describe("glide", () => {
+  /** Fall freely from a height for `ticks`, optionally holding jump. */
+  const fall = (glide: number, jump: boolean, ticks = 40) => {
+    let s = createPlayerState({ y: 30, glide });
+    for (let n = 0; n < ticks; n++) s = stepPlayer(s, inp({ jump }));
+    return s;
+  };
+  it("caps the fall speed while jump is held", () => {
+    const s = fall(1, true);
+    expect(s.vy).toBeCloseTo(-TUNING.glideFallSpeed);
+    expect(s.y).toBeGreaterThan(0);
+  });
+  it("falls normally without holding jump, or without the power-up", () => {
+    expect(fall(1, false).vy).toBeLessThan(-TUNING.glideFallSpeed * 2);
+    expect(fall(0, true).vy).toBeLessThan(-TUNING.glideFallSpeed * 2);
+  });
+  it("does not slow a rising jump", () => {
+    let s = createPlayerState({ glide: 1 });
+    s = stepPlayer(s, inp({ jump: true }));
+    expect(s.vy).toBeGreaterThan(0);
+  });
+});

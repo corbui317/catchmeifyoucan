@@ -16,8 +16,10 @@ export class PowerHalo {
     parent.add(this.mesh);
   }
 
-  update(active: boolean, time: number) {
+  /** `color` picks the ring's tint; invulnerability also gets a brighter, faster pulse. */
+  update(active: boolean, time: number, color = 0xffd23f) {
     this.mesh.visible = active;
+    if (active) (this.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
     if (active) this.mesh.position.y = 0.2 + (Math.sin(time * 4) * 0.5 + 0.5) * 0.5;
   }
 

@@ -63,6 +63,12 @@ export const TUNING = {
   padRefillSeconds: 30,
   /** Seconds the double-jump power-up lasts. */
   doubleJumpSeconds: 10,
+  /** Seconds the glide power-up lasts. */
+  glideSeconds: 10,
+  /** Fastest fall (units/s) while gliding with jump held. */
+  glideFallSpeed: 2,
+  /** Seconds the invulnerability power-up lasts. */
+  invulnerableSeconds: 6,
 
   /** Climbing speed on a ladder (units/s). */
   ladderSpeed: 3,
