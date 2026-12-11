@@ -194,6 +194,7 @@ export class GameRoom extends Room<GameState> {
       p.slideCooldown = 0;
       p.climb = 0;
       p.ladderCooldown = 0;
+      p.grapple = 0;
       p.vy = 0;
       p.stamina = TUNING.staminaMax;
       p.powerUp = "";
@@ -214,6 +215,8 @@ export class GameRoom extends Room<GameState> {
       } else if (e.type === "shot") {
         // Everyone hears it and can draw the tracer; the server has already applied the stun.
         this.broadcast("shot", { from: e.shooterId, a: e.from, b: e.to, hit: e.hitId ?? "", wasted: e.wasted === true });
+      } else if (e.type === "grapple") {
+        this.broadcast("grapple", { from: e.playerId, a: e.from, b: e.to, hit: e.hit });
       } else if (e.type === "ended") {
         this.state.winner = e.winner;
         this.awardScores();

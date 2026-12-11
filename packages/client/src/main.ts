@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
   HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
-  PLAYER_RADIUS, type Hat, type PlayerState,
+  PLAYER_RADIUS, type Hat, type PlayerState, type Vec3,
 } from "@catchme/shared";
 import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
@@ -244,6 +244,12 @@ async function main() {
     const me = players.get(myId)?.last;
     audio.pistol(s.from === myId || !me ? 1 : positionalGain(Math.hypot(s.a.x - me.x, s.a.y - me.y, s.a.z - me.z)));
     tracers.add(s.a, s.b, performance.now() / 1000);
+  });
+  // A grapple fired: the same cue for a hit (the rope stays a moment while the pull runs) and a miss (a brief flash).
+  room.onMessage("grapple", (g: { from: string; a: Vec3; b: Vec3; hit: boolean }) => {
+    const me = players.get(myId)?.last;
+    audio.grapple(g.from === myId || !me ? 1 : positionalGain(Math.hypot(g.a.x - me.x, g.a.y - me.y, g.a.z - me.z)));
+    tracers.add(g.a, g.b, performance.now() / 1000, POWER_UP_COLORS.grapple!, g.hit ? 0.9 : 0.15);
   });
   const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.

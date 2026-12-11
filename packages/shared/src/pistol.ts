@@ -14,6 +14,11 @@ export interface ShotRay {
   dir: Vec3;
 }
 
+/** The point `t` units along a ray. */
+export function pointAlong(ray: ShotRay, t: number): Vec3 {
+  return { x: ray.origin.x + ray.dir.x * t, y: ray.origin.y + ray.dir.y * t, z: ray.origin.z + ray.dir.z * t };
+}
+
 /**
  * The ray of a shot by a player standing at `feet` facing (`faceX`, `faceZ`). It starts at the camera
  * pivot above the feet, which the crosshair ray passes through, and follows the input's aim; with no
@@ -63,16 +68,39 @@ export function rayHitsPlayer(ray: ShotRay, feet: Vec3, range: number = TUNING.p
   return lo <= hi ? lo : undefined;
 }
 
-/** Whether a point is inside terrain, a wall or cover that blocks at its height, or outside the border. */
-function solidAt(map: MapDef, p: Vec3): boolean {
-  if (groundHeight(map, p.x, p.z) > p.y) return true;
+/** What a point is inside, if anything: terrain, a wall or cover piece, or the map border. */
+export type SolidKind = "ground" | "piece" | "border";
+
+function solidKindAt(map: MapDef, p: Vec3): SolidKind | undefined {
+  if (groundHeight(map, p.x, p.z) > p.y) return "ground";
   const r = 0.05;
   const walls = pushOutOfMapWalls(map, p.x, p.z, r, p.y);
-  if (walls.x !== p.x || walls.z !== p.z) return true;
+  if (walls.x !== p.x || walls.z !== p.z) return "piece";
   const cover = pushOutOfMapCover(map, p.x, p.z, r, p.y);
-  if (cover.x !== p.x || cover.z !== p.z) return true;
+  if (cover.x !== p.x || cover.z !== p.z) return "piece";
   const inside = pushInsideBorder(map, p.x, p.z, r);
-  return inside.x !== p.x || inside.z !== p.z;
+  return inside.x !== p.x || inside.z !== p.z ? "border" : undefined;
+}
+
+/**
+ * The first point along the ray inside the map's solid pieces: its distance, what it is inside, and
+ * (refined by bisection) the last clear distance before it. Undefined if clear up to `range`.
+ */
+export function firstSolid(map: MapDef, ray: ShotRay, range: number = TUNING.pistolRange, step = 0.4): { t: number; kind: SolidKind; clearT: number } | undefined {
+  const at = (t: number) => pointAlong(ray, t);
+  for (let t = 0; t <= range + 1e-9; t += step) {
+    const kind = solidKindAt(map, at(t));
+    if (!kind) continue;
+    let lo = Math.max(0, t - step);
+    let hi = t;
+    for (let n = 0; n < 8; n++) {
+      const mid = (lo + hi) / 2;
+      if (solidKindAt(map, at(mid))) hi = mid;
+      else lo = mid;
+    }
+    return { t, kind, clearT: lo };
+  }
+  return undefined;
 }
 
 /**
@@ -80,8 +108,5 @@ function solidAt(map: MapDef, p: Vec3): boolean {
  * `range`. Stepped, so a sliver thinner than the step can be missed.
  */
 export function shotBlockedAt(map: MapDef, ray: ShotRay, range: number = TUNING.pistolRange, step = 0.4): number {
-  for (let t = 0; t <= range + 1e-9; t += step) {
-    if (solidAt(map, { x: ray.origin.x + ray.dir.x * t, y: ray.origin.y + ray.dir.y * t, z: ray.origin.z + ray.dir.z * t })) return t;
-  }
-  return Infinity;
+  return firstSolid(map, ray, range, step)?.t ?? Infinity;
 }

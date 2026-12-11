@@ -108,6 +108,7 @@ describe("power-up HUD", () => {
   it("shows the crosshair only while holding an aimed item", () => {
     expect(showCrosshair("runner", "running", false, "pistol")).toBe(true);
     expect(showCrosshair("chaser", "running", false, "pistol")).toBe(true);
+    expect(showCrosshair("runner", "running", false, "grapple")).toBe(true);
     expect(showCrosshair("runner", "running", false, "")).toBe(false);
     expect(showCrosshair("runner", "running", false, "somethingElse")).toBe(false);
     expect(showCrosshair("runner", "running", true, "pistol")).toBe(false);
