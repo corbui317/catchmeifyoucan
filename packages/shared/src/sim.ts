@@ -24,6 +24,12 @@ export interface PlayerInput {
   jump: boolean;
   dive: boolean;
   slide: boolean;
+  /** The use-item button is down. The server acts on a fresh press. */
+  use: boolean;
+  /** Where the camera crosshair points: a unit vector, or all zeros when not aiming (the shot then goes where the player faces). */
+  aimX: number;
+  aimY: number;
+  aimZ: number;
 }
 
 export const DIVE_NONE = 0;
@@ -60,6 +66,8 @@ export interface PlayerState {
   speedMul: number;
   /** 1 while the double-jump power-up is active (set by the server's round rules), else 0. */
   doubleJump: number;
+  /** Seconds left knocked down by a pistol hit: no input is acted on, and an ongoing dive or slide ends. A ladder climber must let go too. */
+  stun: number;
   /** 1 while the glide power-up is active: holding jump in a fall caps its speed. */
   glide: number;
   /** 1 while the invulnerability power-up is active: a runner can't be caught, a chaser can't be stunned. */
@@ -77,10 +85,10 @@ export interface PlayerState {
 /** Every PlayerState key, for copying into the network schema. */
 export const PLAYER_STATE_KEYS = [
   "x", "y", "z", "vy", "stamina", "sprintRest", "dive", "diveTimer", "diveCooldown", "slide", "slideTimer", "slideBlend", "slideCooldown", "faceX", "faceZ", "speedMul",
-  "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown",
+  "doubleJump", "glide", "invulnerable", "airJumpUsed", "jumpHeld", "climb", "ladderCooldown", "stun",
 ] as const satisfies readonly (keyof PlayerState)[];
 
-export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false };
+export const NO_INPUT: PlayerInput = { seq: 0, moveX: 0, moveZ: 0, sprint: false, jump: false, dive: false, slide: false, use: false, aimX: 0, aimY: 0, aimZ: 0 };
 
 /** A player standing on the ground at a spawn point. */
 export function spawnState(p: SpawnPoint, map: MapDef = MAP_1): PlayerState {
@@ -96,7 +104,7 @@ export function createPlayerState(init: Partial<PlayerState> = {}): PlayerState 
     faceX: 0, faceZ: -1,
     speedMul: 1,
     doubleJump: 0, glide: 0, invulnerable: 0, airJumpUsed: 0, jumpHeld: 0,
-    climb: 0, ladderCooldown: 0,
+    climb: 0, ladderCooldown: 0, stun: 0,
     ...init,
   };
 }
@@ -115,6 +123,16 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
     z /= len;
   }
   const seq = Number(input?.seq);
+  let ax = Number(input?.aimX);
+  let ay = Number(input?.aimY);
+  let az = Number(input?.aimZ);
+  const alen = Math.hypot(ax, ay, az);
+  if (![ax, ay, az].every(Number.isFinite) || alen < 1e-6) ax = ay = az = 0;
+  else {
+    ax /= alen;
+    ay /= alen;
+    az /= alen;
+  }
   return {
     seq: Number.isFinite(seq) ? seq : 0,
     moveX: x,
@@ -123,6 +141,10 @@ export function sanitizeInput(input: Partial<PlayerInput> | undefined): PlayerIn
     jump: input?.jump === true,
     dive: input?.dive === true,
     slide: input?.slide === true,
+    use: input?.use === true,
+    aimX: ax,
+    aimY: ay,
+    aimZ: az,
   };
 }
 
@@ -148,9 +170,31 @@ export function stepPlayer(
   dt: number = TICK_DT,
   map: MapDef = MAP_1,
 ): PlayerState {
-  const i = sanitizeInput(input);
+  let i = sanitizeInput(input);
   const s: PlayerState = { ...state };
   const T = TUNING;
+  if (s.stun > EPS) {
+    // Knocked down: nothing the player presses counts, and any dive or slide is over.
+    i = { ...NO_INPUT, seq: i.seq };
+    s.stun = Math.max(0, s.stun - dt);
+    s.dive = DIVE_NONE;
+    s.diveTimer = 0;
+    s.slide = 0;
+    s.slideTimer = 0;
+    s.slideBlend = 0;
+    if (s.climb > 0) {
+      // Knocked off the ladder: pushed a little away from its face, then falls.
+      const ladder = map.ladders?.[s.climb - 1];
+      if (ladder) {
+        const n = ladderNormal(ladder);
+        s.x += n.x * 0.3;
+        s.z += n.z * 0.3;
+      }
+      s.climb = 0;
+      s.vy = 0;
+      s.ladderCooldown = T.ladderRegrabSeconds;
+    }
+  }
   const wantsMove = i.moveX !== 0 || i.moveZ !== 0;
   if (s.climb > 0) return stepClimb(s, i, dt, map);
   const grounded = s.vy <= 0 && s.y <= surfaceHeight(map, s.x, s.z, s.y) + EPS;

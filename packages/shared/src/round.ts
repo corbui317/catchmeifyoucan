@@ -1,7 +1,8 @@
 import { TICK_DT, TUNING } from "./config";
 import type { RoundOutcome } from "./scoring";
 import { MAP_1, runnerSpawn, type MapDef } from "./map";
-import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, padSites, type PickupOdds, type PowerUpType } from "./pickups";
+import { DEFAULT_ODDS, POWER_UP_SECONDS, PickupField, isItem, padSites, type ItemType, type PickupOdds, type PickupType, type PowerUpType } from "./pickups";
+import { rayHitsPlayer, shotBlockedAt, shotRay, type Vec3 } from "./pistol";
 import {
   NO_INPUT, PLAYER_RADIUS, createPlayerState, spawnState, stepPlayer,
   type PlayerInput, type PlayerState,
@@ -15,7 +16,12 @@ export type RoundEvent =
   | { type: "started" }
   | { type: "caught"; runnerId: string }
   | { type: "removed"; playerId: string }
-  | { type: "pickup"; playerId: string; padIndex: number; power: PowerUpType }
+  | { type: "pickup"; playerId: string; padIndex: number; kind: PickupType }
+  /**
+   * A pistol shot: where it ended, whether it stunned someone (`hitId`) or hit an invulnerable player
+   * (`wasted`). The pistol is spent either way.
+   */
+  | { type: "shot"; shooterId: string; from: Vec3; to: Vec3; hitId?: string; wasted?: boolean }
   | { type: "ended"; winner: RoundWinner };
 
 interface Pos {
@@ -136,6 +142,10 @@ export class Round {
   readonly pickups: PickupField;
   /** Each player's active power-up; at most one each. */
   readonly powerUps = new Map<string, ActivePowerUp>();
+  /** Each player's item slot: at most one item each. */
+  readonly items = new Map<string, ItemType>();
+  /** Players whose use button was down on their last input, so only a fresh press fires. */
+  private readonly useHeld = new Set<string>();
 
   constructor(opts: RoundOptions) {
     this.map = opts.map ?? MAP_1;
@@ -169,9 +179,10 @@ export class Round {
   /**
    * Advance one tick. `inputs` holds each player's input for this tick (absent = waiting).
    * Frozen (chaser during head start) and caught players ignore their input. `chaserLagMs` is how
-   * far behind real time the chaser's screen is, for lag compensation.
+   * far behind real time the chaser's screen is, for lag compensation; `lagMsById` gives that for
+   * any other shooter.
    */
-  step(inputs: Map<string, PlayerInput>, chaserLagMs = 0): RoundEvent[] {
+  step(inputs: Map<string, PlayerInput>, chaserLagMs = 0, lagMsById?: ReadonlyMap<string, number>): RoundEvent[] {
     const events: RoundEvent[] = [];
     if (this.phase === "ended") return events;
 
@@ -181,7 +192,8 @@ export class Round {
       const frozen = (this.phase === "headstart" && id === this.chaserId) || this.caught.has(id);
       this.states.set(id, stepPlayer(state, frozen ? { ...NO_INPUT, seq: input.seq } : input, TICK_DT, this.map));
     }
-    this.history.record(this.runnerPositions(this.alive));
+    this.history.record(this.runnerPositions(this.inPlay));
+    this.stepShots(inputs, events, (id) => lagMsById?.get(id) ?? (id === this.chaserId ? chaserLagMs : 0));
     this.stepPickups(events);
 
     if (this.phase === "headstart") {
@@ -194,7 +206,8 @@ export class Round {
     }
 
     const chaser = this.states.get(this.chaserId)!;
-    const hits = detectCatches(chaser, this.runnerPositions(this.alive.filter((id) => !this.isInvulnerable(id))), this.history, lagTicksFor(chaserLagMs));
+    // A chaser knocked down by a pistol can't catch anyone; a stunned runner can still be caught, unless invulnerable.
+    const hits = chaser.stun > 1e-9 ? [] : detectCatches(chaser, this.runnerPositions(this.alive.filter((id) => !this.isInvulnerable(id))), this.history, lagTicksFor(chaserLagMs));
     this.elapsed += TICK_DT;
     for (const id of hits) {
       this.caught.add(id);
@@ -202,6 +215,7 @@ export class Round {
       if (down?.climb) this.states.set(id, { ...down, climb: 0 }); // knocked off a ladder
       this.caughtAt.set(id, this.elapsed);
       this.clearPowerUp(id);
+      this.clearItem(id);
       this.catches++;
       events.push({ type: "caught", runnerId: id });
     }
@@ -243,6 +257,7 @@ export class Round {
       return events;
     }
     this.powerUps.delete(id);
+    this.clearItem(id);
     this.runners.delete(id);
     this.caught.delete(id);
     this.caughtAt.delete(id);
@@ -253,6 +268,8 @@ export class Round {
   private end(winner: RoundWinner, events: RoundEvent[]) {
     this.phase = "ended";
     for (const id of [...this.powerUps.keys()]) this.clearPowerUp(id);
+    this.items.clear();
+    this.useHeld.clear();
     this.pickups.reset();
     this.winner = winner;
     events.push({ type: "ended", winner });
@@ -267,11 +284,75 @@ export class Round {
     this.pickups.step(TICK_DT);
     const bodies = new Map<string, PlayerState>();
     for (const [id, st] of this.states) if (!this.caught.has(id)) bodies.set(id, st);
-    for (const taken of this.pickups.collect(bodies)) {
-      this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
-      Object.assign(this.states.get(taken.playerId)!, effectsOf(taken.kind));
-      events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, power: taken.kind });
+    // A player with a full item slot leaves an item pad alone.
+    const canTake = (id: string, kind: PickupType) => !isItem(kind) || !this.items.has(id);
+    for (const taken of this.pickups.collect(bodies, canTake)) {
+      if (isItem(taken.kind)) this.items.set(taken.playerId, taken.kind);
+      else {
+        this.powerUps.set(taken.playerId, { type: taken.kind, left: POWER_UP_SECONDS[taken.kind] });
+        Object.assign(this.states.get(taken.playerId)!, effectsOf(taken.kind));
+      }
+      events.push({ type: "pickup", playerId: taken.playerId, padIndex: taken.padIndex, kind: taken.kind });
     }
+  }
+
+  /**
+   * Fire the pistol for each player who just pressed use while holding one and is able to act (not
+   * caught, not frozen, not knocked down). The shot is checked against where the shooter saw everyone,
+   * `lagMsOf(shooter)` ms ago, as well as where they are now; the nearest target not behind a wall is
+   * stunned, unless invulnerable, in which case the shot is wasted. It is never a catch.
+   */
+  private stepShots(inputs: Map<string, PlayerInput>, events: RoundEvent[], lagMsOf: (id: string) => number) {
+    for (const [id, input] of inputs) {
+      const wasHeld = this.useHeld.has(id);
+      if (input.use) this.useHeld.add(id);
+      else this.useHeld.delete(id);
+      const me = this.states.get(id);
+      if (!me || !input.use || wasHeld || this.items.get(id) !== "pistol") continue;
+      if (this.caught.has(id) || me.stun > 1e-9 || (this.phase === "headstart" && id === this.chaserId)) continue;
+      this.items.delete(id);
+      const ray = shotRay(me, me, input);
+      const lag = lagTicksFor(lagMsOf(id));
+      let hitId: string | undefined;
+      let hitAt = Infinity;
+      for (const other of this.inPlay) {
+        if (other === id) continue;
+        const now = this.states.get(other)!;
+        const past = this.history.at(other, lag);
+        const d = Math.min(rayHitsPlayer(ray, now) ?? Infinity, past ? (rayHitsPlayer(ray, past) ?? Infinity) : Infinity);
+        if (d < hitAt) {
+          hitAt = d;
+          hitId = other;
+        }
+      }
+      const wall = shotBlockedAt(this.map, ray);
+      if (hitAt > wall) hitId = undefined;
+      const end = Math.min(hitId ? hitAt : Infinity, wall, TUNING.pistolRange);
+      const to = { x: ray.origin.x + ray.dir.x * end, y: ray.origin.y + ray.dir.y * end, z: ray.origin.z + ray.dir.z * end };
+      if (hitId && this.isInvulnerable(hitId)) {
+        events.push({ type: "shot", shooterId: id, from: ray.origin, to, wasted: true });
+      } else {
+        if (hitId) this.knockDown(hitId);
+        events.push({ type: "shot", shooterId: id, from: ray.origin, to, ...(hitId ? { hitId } : {}) });
+      }
+    }
+  }
+
+  /** Knock a player down for the pistol stun time. A climber is knocked off the ladder on the next sim step. */
+  private knockDown(id: string) {
+    const st = this.states.get(id);
+    if (st) st.stun = TUNING.pistolStunSeconds;
+  }
+
+  /** Empty a player's item slot. */
+  private clearItem(id: string) {
+    this.items.delete(id);
+    this.useHeld.delete(id);
+  }
+
+  /** Everyone still in play: free runners and the chaser. */
+  private get inPlay(): string[] {
+    return [this.chaserId, ...this.alive].filter((id) => this.states.has(id));
   }
 
   /** Drop a player's power-up and the effect it gave. */

@@ -26,6 +26,16 @@ describe("keyboard and mouse", () => {
   });
 });
 
+describe("using an item", () => {
+  it("uses the left mouse button on keyboard and mouse, and the right bumper on a gamepad", () => {
+    expect(keyboardMouseToFrame(keys()).use).toBe(false);
+    expect(keyboardMouseToFrame({ ...keys(), useDown: true }).use).toBe(true);
+    expect(gamepadToFrame(pad(), 0.016).use).toBe(false);
+    expect(gamepadToFrame(pad([0, 0, 0, 0], [5]), 0.016).use).toBe(true);
+    expect(mergeFrames([{ use: false }, { use: true }]).use).toBe(true);
+  });
+});
+
 describe("gamepad", () => {
   it("applies a deadzone to stick drift", () => {
     expect(applyDeadzone(0.1, 0.05)).toEqual([0, 0]);

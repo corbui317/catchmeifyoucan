@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { LOBBY_MAP, MAP_1, MAP_2, MAPS, groundHeight, padSites, type MapDef } from "@catchme/shared";
+import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, padSites, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -374,7 +374,7 @@ describe("power-ups and items switch", () => {
     clients[0]!.send("start");
     await until(() => room.state.phase === "headstart");
     expect(room.state.pads.length).toBe(padSites(MAP_1).length);
-    expect([...room.state.pads].every((p) => p.full && p.kind !== "")).toBe(true);
+    expect([...room.state.pads].every((p) => p.full && (PICKUP_TYPES as readonly string[]).includes(p.kind))).toBe(true);
   });
 
   it("only the host can switch it, and off means a round with no pads", async () => {
@@ -403,8 +403,9 @@ describe("power-ups and items switch", () => {
     clients[0]!.send("start");
     await until(() => room.state.phase === "headstart");
     const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
-    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }>; powerUps: Map<string, { left: number }> } }).round;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }>; powerUps: Map<string, { left: number }>; pickups: { pads: Array<{ kind: string }> } } }).round;
     const pad = padSites(MAP_1)[0]!;
+    round.pickups.pads[0]!.kind = "doubleJump";
     Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
     await until(() => room.state.players.get(runnerId)!.powerUp !== "");
     const taken = room.state.players.get(runnerId)!;
@@ -419,6 +420,24 @@ describe("power-ups and items switch", () => {
     Object.assign(round.states.get(runnerId)!, { x: c.x + 1, y: c.y, z: c.z });
     await until(() => room.state.players.get(runnerId)!.caught);
     expect(taken.doubleJump + taken.glide + taken.invulnerable).toBe(0);
+  });
+
+  it("puts a pistol in the player's synced item slot, and empties it when caught", async () => {
+    const { room, clients } = await roundRoom(3, 0.1);
+    clients[0]!.send("start");
+    await until(() => room.state.phase === "headstart");
+    const runnerId = [...room.state.players.keys()].find((id) => id !== room.state.chaserId)!;
+    const round = (room as unknown as { round: { states: Map<string, { x: number; y: number; z: number }>; pickups: { pads: Array<{ kind: string }> } } }).round;
+    const pad = padSites(MAP_1)[0]!;
+    round.pickups.pads[0]!.kind = "pistol";
+    Object.assign(round.states.get(runnerId)!, { x: pad.x, y: pad.y, z: pad.z });
+    await until(() => room.state.players.get(runnerId)!.item === "pistol");
+    expect(room.state.players.get(runnerId)!.powerUp).toBe("");
+    await until(() => room.state.phase === "running");
+    const c = round.states.get(room.state.chaserId)!;
+    Object.assign(round.states.get(runnerId)!, { x: c.x + 1, y: c.y, z: c.z });
+    await until(() => room.state.players.get(runnerId)!.caught);
+    expect(room.state.players.get(runnerId)!.item).toBe("");
   });
 });
 

@@ -13,6 +13,8 @@ export interface PoseInput {
   climb?: number;
   /** Caught runners are knocked down. */
   caught: boolean;
+  /** Seconds left knocked down by a pistol hit; flat on the back like a catch while above 0. */
+  stun?: number;
   /** Running cycle phase in radians, advanced by the caller. */
   phase: number;
 }
@@ -34,7 +36,7 @@ export interface Pose {
 const RUN_SPEED = 8;
 
 export function computePose(i: PoseInput): Pose {
-  if (i.caught) return { legL: 0.3, legR: -0.2, armL: -2.4, armR: -1.9, pitch: 0, bob: 0, lie: 1 };
+  if (i.caught || (i.stun ?? 0) > 0) return { legL: 0.3, legR: -0.2, armL: -2.4, armR: -1.9, pitch: 0, bob: 0, lie: 1 };
   if (i.climb === 1) {
     // Hands and feet alternate up the rungs, hanging still when not moving.
     const amp = Math.min(1, i.speed / 3);

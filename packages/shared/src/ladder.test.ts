@@ -139,6 +139,41 @@ describe("catching on a ladder", () => {
   });
 });
 
+describe("stunned on a ladder", () => {
+  it("lets go when stunned, pushed off the face, and falls without regrabbing", () => {
+    const climbing = run(atFoot({ y: 2 }), 3, INTO);
+    expect(climbing.climb).toBe(1);
+    const hit = { ...climbing, stun: TUNING.pistolStunSeconds };
+    const off = stepPlayer(hit, inp(INTO), TICK_DT, ARENA);
+    expect(off.climb).toBe(0);
+    expect(Math.hypot(off.x - LADDER.x, off.z - LADDER.z)).toBeGreaterThan(Math.hypot(climbing.x - LADDER.x, climbing.z - LADDER.z));
+    // Still pushing into the face while knocked down: no regrab, just a fall to the ground.
+    const down = run(off, TICK_RATE, INTO);
+    expect(down.climb).toBe(0);
+    expect(down.y).toBe(0);
+  });
+
+  it("is knocked off by a pistol shot", () => {
+    const r = new Round({ chaserId: "c", runnerIds: ["r", "shooter"], seconds: 30, map: ARENA, headStartSeconds: 0, odds: {} });
+    const climber = run(atFoot({ y: 2 }), 3, INTO);
+    r.states.set("r", climber);
+    r.states.set("shooter", createPlayerState({ x: 2, z: LADDER.z, faceX: 1, faceZ: 0 }));
+    r.states.set("c", createPlayerState({ x: -500, z: 500 }));
+    r.items.set("shooter", "pistol");
+    const v = { x: climber.x - 2, y: climber.y + TUNING.pistolHitHeight / 2 - TUNING.aimOriginHeight, z: climber.z - LADDER.z };
+    const len = Math.hypot(v.x, v.y, v.z);
+    const idle = (id: string) => [id, { ...NO_INPUT, seq: 1 }] as const;
+    const shot = new Map<string, PlayerInput>([idle("r"), idle("c"), ["shooter", { ...NO_INPUT, seq: 1, use: true, aimX: v.x / len, aimY: v.y / len, aimZ: v.z / len }]]);
+    const events = r.step(shot);
+    expect(events).toContainEqual(expect.objectContaining({ type: "shot", shooterId: "shooter", hitId: "r" }));
+    const idleAll = new Map<string, PlayerInput>([idle("r"), idle("c"), idle("shooter")]);
+    r.step(idleAll);
+    expect(r.states.get("r")!.climb).toBe(0);
+    for (let n = 0; n < TICK_RATE; n++) r.step(idleAll);
+    expect(r.states.get("r")!.y).toBe(0);
+  });
+});
+
 describe("Map 2 ladders", () => {
   const ladders = MAP_2.ladders!;
   it("never stands a ladder across a slide-only opening", () => {

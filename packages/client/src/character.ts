@@ -27,6 +27,7 @@ export class CartoonCharacter implements CharacterVisual {
   private readonly outlineMats: THREE.MeshBasicMaterial[] = [];
   private readonly cue = new ChaserCue(CHARACTER_HEIGHT);
   private lie = 0;
+  private readonly pistol = buildPistol();
 
   constructor(color: string, hat: Hat) {
     const suit = this.mat(new THREE.Color(color));
@@ -64,6 +65,10 @@ export class CartoonCharacter implements CharacterVisual {
       hatMesh.scale.setScalar(0.7);
       this.tilt.add(hatMesh);
     }
+    // The held pistol hangs off the right hand, pointing forward (-z).
+    this.pistol.position.set(0, -0.28, -0.05);
+    this.pistol.visible = false;
+    this.armR.add(this.pistol);
     this.tilt.scale.setScalar(MODEL_SCALE);
     this.tilt.position.y = HIPS * MODEL_SCALE;
 
@@ -75,6 +80,10 @@ export class CartoonCharacter implements CharacterVisual {
     this.cue.visible = on;
     for (const m of this.materials) m.emissive.setHex(on ? 0x661100 : 0x000000);
     for (const m of this.outlineMats) m.color.setHex(on ? CHASER_RED : OUTLINE);
+  }
+
+  setHeldItem(item: string) {
+    this.pistol.visible = item === "pistol";
   }
 
   /** `dt` smooths the knock-down so the fall isn't a snap. */
@@ -140,6 +149,19 @@ export class CartoonCharacter implements CharacterVisual {
   private buildHat(hat: Hat): THREE.Object3D | null {
     return buildHat(hat, (c) => this.mat(new THREE.Color(c)), (geo, grow) => this.outlineOf(geo, grow));
   }
+}
+
+/** A small toon pistol, origin at the grip, barrel pointing -z (model units). */
+export function buildPistol(): THREE.Group {
+  const g = new THREE.Group();
+  const dark = new THREE.MeshToonMaterial({ color: 0x3b3f4a, gradientMap: toonGradient() });
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.3), dark);
+  barrel.position.set(0, 0.04, -0.12);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.08), dark);
+  grip.position.set(0, -0.04, 0.0);
+  grip.rotation.x = 0.25;
+  g.add(barrel, grip);
+  return g;
 }
 
 /**

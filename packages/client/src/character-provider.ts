@@ -13,6 +13,8 @@ export interface CharacterVisual {
   readonly root: THREE.Object3D;
   setChaser(on: boolean): void;
   applyPose(pose: Pose, yaw: number, dt: number): void;
+  /** Show the item held in the hand ("" for none). Optional: a model that cannot show it just does not. */
+  setHeldItem?(item: string): void;
   dispose(): void;
 }
 
