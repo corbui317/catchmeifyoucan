@@ -45,7 +45,7 @@ describe("map visuals", () => {
   });
 
   it("renders every Map 2 piece of cover, terrace and the border in the cartoon style", () => {
-    const toon = meshes(buildMapMeshes(MAP_2)).filter((m) => m.material instanceof THREE.MeshToonMaterial);
+    const toon = meshes(buildMapMeshes({ ...MAP_2, ladders: [] })).filter((m) => m.material instanceof THREE.MeshToonMaterial);
     // A piece with one opening is two solid pieces and a lintel.
     const coverMeshes = MAP_2.cover!.reduce((n, c) => n + (c.openings?.length ? 2 * c.openings.length + 1 : 1), 0);
     expect(toon.length).toBe(MAP_2.rings.length + coverMeshes + 1);
@@ -142,5 +142,16 @@ describe("openings", () => {
       // Each opening splits its piece in three (two solid ends and a lintel): two extra meshes.
       expect(meshes(buildMapMeshes(map)).length - meshes(buildMapMeshes(plain)).length).toBe(gaps * 2 * 2);
     }
+  });
+});
+
+describe("ladder meshes", () => {
+  it("builds a rail-and-rung ladder at each of Map 2's ladders, standing on its foot", () => {
+    const withLadders = new THREE.Box3().setFromObject(buildMapMeshes(MAP_2));
+    const without = new THREE.Box3().setFromObject(buildMapMeshes({ ...MAP_2, ladders: [] }));
+    expect(without.max.y).toBeLessThanOrEqual(withLadders.max.y);
+    const countWith = meshes(buildMapMeshes(MAP_2)).length;
+    const countWithout = meshes(buildMapMeshes({ ...MAP_2, ladders: [] })).length;
+    expect(countWith).toBeGreaterThan(countWithout + MAP_2.ladders!.length * 4);
   });
 });
