@@ -28,7 +28,7 @@ export function smokeLanding(map: MapDef, feet: Vec3, face: { faceX: number; fac
   else if (dy < -1e-6) reach = Math.min(reach, (TUNING.aimOriginHeight * flat) / -dy);
   const x = feet.x + (flat < 1e-6 ? 0 : (dx / flat) * reach);
   const z = feet.z + (flat < 1e-6 ? 0 : (dz / flat) * reach);
-  // On the ground there, but never below the thrower's feet by a ledge's worth: stay on the level they stand on or lower.
+  // On the ground there, but never above the thrower's feet (a throw into a rise lands at their level).
   return { x, y: Math.min(groundHeight(map, x, z), feet.y), z };
 }
 
