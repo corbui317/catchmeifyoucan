@@ -37,6 +37,7 @@ The "Deploy server" workflow (`.github/workflows/deploy-server.yml`) runs after 
 2. Rebuilds and restarts only the game server. Games in progress drop; the tunnel keeps running.
 3. Waits up to 90 seconds for the server to report healthy. If it doesn't, it rebuilds the previous commit and fails the run, so GitHub emails you.
 4. Deletes unused Docker images.
+5. If the `DEPLOY_WEB_DIR` variable is set, builds the web client in a `node:22-alpine` container and copies `packages/client/dist/` into that folder with `rsync --delete`, so the page served from it matches `main`. The build has no `VITE_SERVER_URL`, so the page connects to `ws://<page host>:2567`. A failed build fails the run and leaves the folder untouched. Without the variable, this step is skipped.
 
 ### Lock down the repo first
 
@@ -99,7 +100,7 @@ The runner now shows as Idle under Settings > Actions > Runners.
 
 ### Tell the workflow where the clone is
 
-Settings > Secrets and variables > Actions > Variables: add `DEPLOY_DIR` = `/srv/catchmeifyoucan`.
+Settings > Secrets and variables > Actions > Variables: add `DEPLOY_DIR` = `/srv/catchmeifyoucan`. To also publish the web page, add `DEPLOY_WEB_DIR` = the folder your web server serves (for example `/srv/catchmeifyoucan-web`); the `github-runner` account must be able to write to it.
 
 ### Try it
 
