@@ -749,9 +749,8 @@ export const STADIUM = {
   endZoneDepth: 5,
   /** Distance from the field's side to the first bleacher row: the running track. */
   trackWidth: 2,
-  /** Bleacher rows per long side: each `rowDepth` deep and `rowRise` higher than the one before. */
+  /** Bleacher rows per long side, filling the space between the track and the back wall; each `rowRise` higher than the one before. */
   rows: 5,
-  rowDepth: 1.4,
   rowRise: 0.9,
   /** Thickness of the back wall and end fences. */
   wallThickness: 1,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LOBBY_MAP, NO_INPUT, PLAYER_RADIUS, STADIUM, TICK_DT, TUNING, createPlayerState, grappleTarget, groundHeight, lobbySpawn, spawnState,
+  LOBBY_MAP, NO_INPUT, STADIUM, TICK_DT, TUNING, createPlayerState, grappleTarget, lobbySpawn, spawnState,
   stepPlayer, surfaceHeight, wallTop, padSites, type MapDef, type PlayerInput, type PlayerState,
 } from "./index";
 
@@ -147,12 +147,14 @@ describe("walls and fences", () => {
 
   it("cannot be crossed by a grapple: it never lands a player on or past a wall", () => {
     const origins = [{ x: 0, y: STADIUM.rows * STADIUM.rowRise + TUNING.aimOriginHeight, z: 16 }, { x: 25, y: TUNING.aimOriginHeight, z: 0 }, { x: 0, y: TUNING.aimOriginHeight, z: -9 }];
+    let hits = 0;
     for (const o of origins) {
       for (let a = 0; a < 360; a += 5) {
         for (let pitch = -0.4; pitch <= 1.2; pitch += 0.1) {
           const dir = { x: Math.cos(a * Math.PI / 180) * Math.cos(pitch), y: Math.sin(pitch), z: Math.sin(a * Math.PI / 180) * Math.cos(pitch) };
           const hit = grappleTarget(MAP, { origin: o, dir });
           if (!hit) continue;
+          hits++;
           expect(Math.abs(hit.land.x)).toBeLessThan(STADIUM.halfLength - STADIUM.wallThickness + 0.01);
           expect(Math.abs(hit.land.z)).toBeLessThan(STADIUM.halfWidth - STADIUM.wallThickness + 0.01);
           // A landing on a roof is never on a wall or fence.
@@ -160,7 +162,7 @@ describe("walls and fences", () => {
         }
       }
     }
-    expect(groundHeight(MAP, 0, 0)).toBe(0);
-    void PLAYER_RADIUS;
+    // The sweep must actually latch onto things, or the checks above prove nothing.
+    expect(hits).toBeGreaterThan(50);
   });
 });
