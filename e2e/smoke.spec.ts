@@ -33,6 +33,8 @@ test("creates a room, joins it from a second page, and starts a round", async ({
 
   // Both stand in the walkable lobby room; the side panel is the slim lobby overlay with host controls.
   await expect(host.locator("#lobby #copy")).toBeVisible();
+  for (const page of [host, guest]) await expect(page.locator("#lobby #roomcode")).toHaveText(code);
+  await expect(guest.locator("#lobby #copy")).toBeVisible();
   await expect(host.locator("#lobby #start")).toBeVisible();
   await expect(guest.locator("#lobby #start")).toBeHidden();
 
@@ -94,5 +96,38 @@ test("the menu remembers the profile and reports an unknown code", async ({ brow
   await page.reload();
   await expect(page.locator("#nick")).toHaveValue("Remembered");
   await expect(page.locator("#hat")).toHaveValue("crown");
+  expect(errors).toEqual([]);
+});
+
+test("Leave room returns to the start menu, hands host on, and the player can rejoin", async ({ browser }) => {
+  const errors: string[] = [];
+  const host = await (await browser.newContext()).newPage();
+  watchErrors(host, errors);
+  await host.goto("/");
+  await host.fill("#nick", "Host");
+  await host.click("#host");
+  await expect(host).toHaveURL(/#room=[A-HJKMN-Z]{6}$/);
+  const code = host.url().split("#room=")[1]!;
+
+  const guest = await (await browser.newContext()).newPage();
+  watchErrors(guest, errors);
+  await guest.goto("/");
+  await guest.fill("#nick", "Guest");
+  await guest.fill("#code", code);
+  await guest.click("#join");
+  await expect(guest.locator("#count")).toHaveText("2");
+  await expect(guest.locator("#lobby #start")).toBeHidden();
+
+  await host.click("#leave");
+  await expect(host.locator("#panel #host")).toBeVisible();
+  await expect(host).not.toHaveURL(/room=/);
+  await expect(guest.locator("#count")).toHaveText("1");
+  await expect(guest.locator("#list")).not.toContainText("Host");
+  await expect(guest.locator("#lobby #start")).toBeVisible(); // host passed to the guest
+
+  // The leaver can join again from the menu.
+  await host.fill("#code", code);
+  await host.click("#join");
+  await expect(host.locator("#count")).toHaveText("2");
   expect(errors).toEqual([]);
 });
