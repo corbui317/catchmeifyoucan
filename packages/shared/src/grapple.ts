@@ -1,5 +1,5 @@
 import { TUNING } from "./config";
-import { groundHeight, surfaceHeight, type MapDef } from "./map";
+import { groundHeight, pushOutOfWall, surfaceHeight, wallTop, type MapDef } from "./map";
 import { firstSolid, pointAlong, type ShotRay, type Vec3 } from "./pistol";
 import { PLAYER_RADIUS } from "./sim";
 
@@ -19,14 +19,24 @@ function roofFits(map: MapDef, x: number, z: number, top: number): boolean {
   return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => Math.abs(surfaceHeight(map, x + dx!, z + dz!) - top) < 1e-6);
 }
 
+/** Whether a point lies in a wall that a grapple can't latch onto. */
+function inGrappleProofWall(map: MapDef, p: Vec3): boolean {
+  return map.walls.some((w) => {
+    if (!w.grappleProof || p.y > wallTop(map, w) + 0.05) return false;
+    const out = pushOutOfWall(w, p.x, p.z, 0.05);
+    return out.x !== p.x || out.z !== p.z;
+  });
+}
+
 /**
  * Where a grapple fired along `ray` latches, or undefined when it misses. It only latches onto a wall,
- * cover piece or roof within range (never terrain, the border or players). Aiming within
+ * cover piece or roof within range (never terrain, the border, players or a `grappleProof` wall). Aiming within
  * `grappleRoofReach` below a walkable top lands the player on that top, well inside its edge.
  */
 export function grappleTarget(map: MapDef, ray: ShotRay, range: number = TUNING.grappleRange): GrappleHit | undefined {
   const found = firstSolid(map, ray, range);
   if (!found || found.kind !== "piece" || found.t > range) return undefined;
+  if (inGrappleProofWall(map, pointAlong(ray, found.t))) return undefined;
   const e = pointAlong(ray, found.clearT);
   const hlen = Math.hypot(ray.dir.x, ray.dir.z);
   const hx = hlen > 1e-6 ? ray.dir.x / hlen : 0;

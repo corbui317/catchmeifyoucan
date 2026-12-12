@@ -76,12 +76,17 @@ export function enterRoom(client: Client): Promise<Room> {
   if (invite) codeInput.value = normalizeRoomCode(invite) ?? invite;
   const paint = () =>
     panel.querySelectorAll<HTMLElement>("#colors span").forEach((el) => el.classList.toggle("sel", el.dataset.c === color));
+  // Remember the profile as soon as it changes, not only once Host or Join is pressed.
+  const remember = () => saveProfile({ nickname: nick.value, color, hat: hat.value });
   panel.querySelectorAll<HTMLElement>("#colors span").forEach((el) =>
     el.addEventListener("click", () => {
       color = el.dataset.c!;
       paint();
+      remember();
     }),
   );
+  nick.addEventListener("input", remember);
+  hat.addEventListener("change", remember);
   paint();
 
   return new Promise((resolve) => {
@@ -94,7 +99,7 @@ export function enterRoom(client: Client): Promise<Room> {
       err.textContent = "";
       try {
         const room = joinCode ? await client.joinById(joinCode, options) : await client.create("game", options);
-        history.replaceState(null, "", linkFor(room.roomId));
+        history.replaceState(null, "", `${location.pathname}${location.search}#room=${encodeURIComponent(room.roomId)}`);
         panel.style.display = "none";
         resolve(room);
       } catch (e) {
@@ -150,7 +155,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   // Reloading rebuilds the whole game view (renderer, listeners, input) from scratch, which is safer than
   // tearing it down by hand. The server hands host to the next player when the socket closes.
   lobby.querySelector("#leave")!.addEventListener("click", async () => {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
     try {
       await room.leave();
     } finally {

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LOBBY_MAP, MAP_1, MAP_2, STADIUM, coverBounds, groundHeight, type CoverDef, type MapDef } from "@catchme/shared";
+import {
+  LOBBY_MAP, MAP_1, MAP_2, NO_INPUT, PLAYER_SCALE, STADIUM, TICK_DT, coverBounds, createPlayerState, groundHeight, stepPlayer,
+  type CoverDef, type MapDef,
+} from "@catchme/shared";
 import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
 import { clampCameraDistance, type Vec3 } from "./collision";
-import { CAMERA_RADIUS } from "./orbit";
+import { CAMERA_DISTANCE, CAMERA_RADIUS, MAX_PITCH } from "./orbit";
 
 const R = 0.4;
 const unit = (x: number, y: number, z: number): Vec3 => {
@@ -190,6 +193,23 @@ describe("ladders and roofs", () => {
 });
 
 describe("lobby stadium", () => {
+  it("never lets the camera rise above the walls, even after a double jump from the top row", () => {
+    // Highest the feet get: a jump and an air jump from the top bleacher row (the walls can't be grappled).
+    let s = createPlayerState({ x: 0, z: STADIUM.halfWidth - STADIUM.wallThickness - 0.8, y: STADIUM.rows * STADIUM.rowRise, doubleJump: 1 });
+    let peak = s.y;
+    let airJumpAt = -1;
+    for (let n = 0; n < 120; n++) {
+      // Jump, let go, then air jump at the top of the first jump.
+      if (airJumpAt < 0 && n > 3 && s.vy <= 0) airJumpAt = n;
+      const jump = n < 3 || (airJumpAt >= 0 && n < airJumpAt + 3);
+      s = stepPlayer(s, { ...NO_INPUT, jump }, TICK_DT, LOBBY_MAP);
+      peak = Math.max(peak, s.y);
+    }
+    expect(peak).toBeGreaterThan(STADIUM.rows * STADIUM.rowRise + 2); // both jumps happened
+    const cameraTop = peak + 1.5 * PLAYER_SCALE + CAMERA_DISTANCE * Math.sin(MAX_PITCH) + CAMERA_RADIUS;
+    expect(cameraTop).toBeLessThan(STADIUM.wallHeight);
+  });
+
   const blockers = mapBlockers(LOBBY_MAP);
   const pitchMax = 1.3;
   /** Camera pivot positions: floor, mid bleachers and the top row on each side, plus both ends. */

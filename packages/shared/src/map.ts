@@ -68,6 +68,8 @@ export interface SolidPieceDef {
   walkableTop?: boolean;
   /** Gaps from the ground up to a clearance height. */
   openings?: OpeningDef[];
+  /** A grapple never latches onto it, so it can't be used to climb the piece (the stadium's outer walls). */
+  grappleProof?: boolean;
 }
 
 /** A solid wall: an oriented rectangle in plan view whose long axis points along `angle`. */
@@ -756,9 +758,10 @@ export const STADIUM = {
   wallThickness: 1,
   /**
    * Height of the back walls and fences. Taller than the top row (rows * rowRise) plus a double
-   * jump (about 2.7) and well past where the orbit camera can rise, so nothing gets over or sees over.
+   * jump (about 2.7) plus the orbit camera's reach above the player, so nothing gets over or sees
+   * over. The walls can't be grappled, or a hang near the top would beat this.
    */
-  wallHeight: 20,
+  wallHeight: 22,
   /** Radius of the outer safety border: just outside the stadium's corners. */
   borderRadius: 38,
 } as const;
@@ -768,7 +771,9 @@ const END_ZONE_X = STADIUM.fieldHalfLength - STADIUM.endZoneDepth / 2;
 
 /** A flat wall piece of the stadium, `halfLength` along its `angle`, standing on the floor. */
 function stadiumWall(x: number, z: number, angle: number, halfLength: number, halfThickness: number, height: number, walkableTop = false): WallDef {
-  return { x, z, angle, halfLength, halfThickness, height, ...(walkableTop ? { walkableTop } : {}) };
+  // The outer walls (the ones without a walkable top) can't be grappled: hanging near their top and
+  // double jumping would lift the camera over them.
+  return { x, z, angle, halfLength, halfThickness, height, ...(walkableTop ? { walkableTop } : { grappleProof: true }) };
 }
 
 function buildStadiumWalls(): WallDef[] {

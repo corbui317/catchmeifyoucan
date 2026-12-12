@@ -48,6 +48,23 @@ import { GameState, PadState, Player, SmokeState } from "./state";
 const MAX_QUEUE = 8;
 
 /** One game room: lobby, then rounds of tag. Inputs in, authoritative state out. */
+/** Codes picked by rooms still being created here, before the matchmaker lists them; stops two rooms taking one code. */
+const claimedCodes = new Set<string>();
+
+/** A fresh code that no live room uses, held until the room is disposed. Throws rather than fall back to an unjoinable id. */
+export async function claimRoomCode(generate: () => string = generateRoomCode): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const code = generate();
+    if (claimedCodes.has(code)) continue;
+    claimedCodes.add(code);
+    if (!(await matchMaker.getRoomById(code))) return code;
+    claimedCodes.delete(code);
+  }
+  throw new Error("could not find a free room code");
+}
+
+export const releaseRoomCode = (code: string) => claimedCodes.delete(code);
+
 export class GameRoom extends Room<GameState> {
   maxClients = MAX_PLAYERS;
   private queues = new Map<string, PlayerInput[]>();
@@ -63,14 +80,8 @@ export class GameRoom extends Room<GameState> {
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
   async onCreate() {
-    // A short, readable room code instead of Colyseus's long random id; retry on a clash with a live room.
-    for (let i = 0; i < 50; i++) {
-      const code = generateRoomCode();
-      if (!(await matchMaker.getRoomById(code))) {
-        this.roomId = code;
-        break;
-      }
-    }
+    // A short, readable room code instead of Colyseus's long random id.
+    this.roomId = await claimRoomCode();
     this.setState(new GameState());
     this.syncLobbyPads();
     // Reachable only by room id (the share link), never listed.
@@ -120,6 +131,10 @@ export class GameRoom extends Room<GameState> {
     });
     this.setPatchRate(1000 / TICK_RATE);
     this.setSimulationInterval(() => this.tick(), TICK_DT * 1000);
+  }
+
+  onDispose() {
+    releaseRoomCode(this.roomId);
   }
 
   onJoin(client: Client, options?: JoinOptions) {
