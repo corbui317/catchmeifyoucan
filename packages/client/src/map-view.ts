@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "./toon";
+import { buildStadiumPaint, hasStadiumPaint } from "./stadium-paint";
 import { coverBounds, groundHeight, type CoverDef, type LadderDef, type MapDef, type OpeningDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
@@ -304,6 +305,8 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
       profile.push(new THREE.Vector2(innerRadius + thickness, baseY + height - thickness / 2), new THREE.Vector2(innerRadius + thickness, BASE_Y));
       group.add(toonMesh(new THREE.LatheGeometry(profile, 64), BORDER_COLOR));
     }
+
+    if (hasStadiumPaint(map)) group.add(buildStadiumPaint(map));
 
     return group;
   },
