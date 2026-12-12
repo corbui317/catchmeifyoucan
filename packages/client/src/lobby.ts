@@ -116,6 +116,7 @@ export function enterRoom(client: Client): Promise<Room> {
 
 function describeError(e: unknown, joining: boolean): string {
   const msg = String((e as { message?: string })?.message ?? e);
+  if (/too many tries/i.test(msg)) return "Too many tries, wait a moment and try again.";
   if (/locked|full|maxClients/i.test(msg)) return `This room is full (${MAX_PLAYERS} players max).`;
   if (/not found|invalid|no rooms|room id/i.test(msg)) return "No such room. Check the code, or the room may have closed.";
   if (/connect|network|fetch|websocket/i.test(msg)) return "Could not reach the game server.";
