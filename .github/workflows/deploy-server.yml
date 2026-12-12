@@ -93,3 +93,22 @@ jobs:
             echo "::error::Rollback to $PREV is not healthy either. Check the server by hand."
           fi
           exit 1
+
+      # Runs after Deploy, so only once the server is healthy on this commit. The client
+      # build gets no VITE_SERVER_URL, so the page connects to ws://<page host>:2567.
+      - name: Update web page
+        if: steps.pick.outputs.skip != 'true' && vars.DEPLOY_WEB_DIR != ''
+        working-directory: ${{ env.DEPLOY_DIR }}
+        env:
+          DEPLOY_WEB_DIR: ${{ vars.DEPLOY_WEB_DIR }}
+        run: |
+          set -e
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:22-alpine \
+            sh -c "npm ci --no-audit --no-fund && npm run build -w @catchme/client"
+          # Never sync an empty or broken build: --delete would wipe the live page.
+          if [ ! -f packages/client/dist/index.html ]; then
+            echo "::error::Client build produced no index.html; the web folder was not touched."
+            exit 1
+          fi
+          rsync -a --delete packages/client/dist/ "$DEPLOY_WEB_DIR"/
+          echo "Web page updated in $DEPLOY_WEB_DIR"
