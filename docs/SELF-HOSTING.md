@@ -29,6 +29,84 @@ Both services use `restart: unless-stopped`, so they come back after a crash or 
 
 In the GitHub repo: Settings > Pages > Source: GitHub Actions. Then Settings > Secrets and variables > Actions > Variables, add `SERVER_URL` = `wss://game.example.com`. Push to `main` (or run the "Deploy client" workflow) to publish.
 
+## 5. Deploy the server automatically
+
+The "Deploy server" workflow (`.github/workflows/deploy-server.yml`) runs after CI passes on a push to `main`, or from Actions > Deploy server > Run workflow. It runs on a GitHub Actions runner installed on this machine, which connects out to GitHub, so no ports or SSH keys are needed. Each deploy:
+
+1. Checks out the tip of `main` in the server's clone (only if CI passed on that exact commit), dropping any edits to tracked files. `.env` is untracked, so it stays.
+2. Rebuilds and restarts only the game server. Games in progress drop; the tunnel keeps running.
+3. Waits up to 90 seconds for the server to report healthy. If it doesn't, it rebuilds the previous commit and fails the run, so GitHub emails you.
+4. Deletes unused Docker images.
+
+### Lock down the repo first
+
+The runner can run any workflow pointed at it, and a pull request can change workflows. Since the repo is public, make sure only you can get code to it:
+
+- Settings > General > Pull Requests: allow pull requests from collaborators only.
+- Settings > Actions > General > Approval for running fork pull request workflows: "Require approval for all external contributors".
+
+### Create the runner account
+
+The runner gets its own account, which can use Docker and the game folder but not your files. (Being in the `docker` group is as good as root on this machine, which is why the lockdown above matters.)
+
+```sh
+sudo adduser --system --group --shell /bin/bash --home /home/github-runner github-runner
+sudo usermod -aG docker github-runner
+```
+
+### Move the clone where the runner can reach it
+
+Ubuntu home folders are private to their owner, so move the clone to `/srv` and give it to the runner account. The Compose project keeps its name, since the folder name is unchanged.
+
+```sh
+cd ~/catchmeifyoucan && docker compose down
+sudo mv ~/catchmeifyoucan /srv/catchmeifyoucan
+sudo chown -R github-runner:github-runner /srv/catchmeifyoucan
+cd /srv/catchmeifyoucan
+sudo -u github-runner git remote set-url origin https://github.com/corbui317/catchmeifyoucan.git
+sudo -u github-runner docker compose up -d --build
+```
+
+To run Git or Compose there yourself later, prefix the command with `sudo -u github-runner`.
+
+### Install the runner
+
+1. In the GitHub repo: Settings > Actions > Runners > New self-hosted runner > Linux. Leave the page open; it shows the download commands and a one-time token.
+2. Switch to the runner account and run the page's Download commands inside its home folder:
+
+   ```sh
+   sudo -iu github-runner
+   mkdir actions-runner && cd actions-runner
+   # paste the curl and tar lines from the GitHub page here
+   ```
+
+3. Register it with the `catchme-deploy` label (use the token from the page):
+
+   ```sh
+   ./config.sh --url https://github.com/corbui317/catchmeifyoucan --token <TOKEN> --name game-server --labels catchme-deploy --unattended
+   exit
+   ```
+
+4. Run it as a service so it starts on boot:
+
+   ```sh
+   cd /home/github-runner/actions-runner
+   sudo ./svc.sh install github-runner
+   sudo ./svc.sh start
+   ```
+
+The runner now shows as Idle under Settings > Actions > Runners.
+
+### Tell the workflow where the clone is
+
+Settings > Secrets and variables > Actions > Variables: add `DEPLOY_DIR` = `/srv/catchmeifyoucan`.
+
+### Try it
+
+Actions > Deploy server > Run workflow (on `main`). The log ends with `Deployed <commit>`.
+
+To undo a bad change that still passes the health check, revert it on `main`; the revert deploys like any other commit.
+
 ## Local client against the server
 
 `VITE_SERVER_URL=wss://game.example.com npm run dev -w @catchme/client`
