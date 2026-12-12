@@ -76,7 +76,8 @@ export function buildScenery(map: MapDef): THREE.Object3D {
   if (!hasScenery(map)) return group;
   const groundY = map.rings.at(-1)!.y;
 
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(GROUND_RADIUS, 48), toon(GROUND_COLOR));
+  // An annulus that starts at the border: the bowl's lower rings must stay uncovered.
+  const ground = new THREE.Mesh(new THREE.RingGeometry(map.border!.innerRadius, GROUND_RADIUS, 48), toon(GROUND_COLOR));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = groundY - 0.02;
   group.add(ground);
