@@ -35,7 +35,7 @@ export class JoinLimiter {
   }
 
   private sweep(t: number) {
-    for (const [a, list] of this.fails) if (!this.blockedUntil.has(a) && t - list[list.length - 1] >= FAIL_WINDOW_MS) this.fails.delete(a);
+    for (const [a, list] of this.fails) if (!this.blockedUntil.has(a) && t - (list[list.length - 1] ?? 0) >= FAIL_WINDOW_MS) this.fails.delete(a);
     for (const [a, until] of this.blockedUntil) if (t >= until) this.blockedUntil.delete(a);
   }
 }
