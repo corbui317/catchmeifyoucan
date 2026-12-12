@@ -1,5 +1,6 @@
-import { Room, type Client } from "@colyseus/core";
+import { Room, matchMaker, type Client } from "@colyseus/core";
 import {
+  generateRoomCode,
   getMap,
   LOBBY_MAP,
   LobbyPractice,
@@ -61,7 +62,15 @@ export class GameRoom extends Room<GameState> {
   /** Overridable in tests so they need not wait out the real head start. */
   protected headStartSeconds: number = TUNING.headStartSeconds;
 
-  onCreate() {
+  async onCreate() {
+    // A short, readable room code instead of Colyseus's long random id; retry on a clash with a live room.
+    for (let i = 0; i < 50; i++) {
+      const code = generateRoomCode();
+      if (!(await matchMaker.getRoomById(code))) {
+        this.roomId = code;
+        break;
+      }
+    }
     this.setState(new GameState());
     this.syncLobbyPads();
     // Reachable only by room id (the share link), never listed.

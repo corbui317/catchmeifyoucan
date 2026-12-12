@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, padSites, type MapDef } from "@catchme/shared";
+import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, normalizeRoomCode, padSites, type MapDef } from "@catchme/shared";
 import { GameRoom } from "./room";
 import type { GameState } from "./state";
 
@@ -30,6 +30,19 @@ describe("rooms and lobby", () => {
     for (let i = 0; i < 8; i++) await colyseus.connectTo(room, { nickname: `P${i}` });
     await expect(colyseus.connectTo(room, { nickname: "Late" })).rejects.toThrow();
     expect(room.state.players.size).toBe(8);
+  });
+
+  it("hosting returns a 6-letter code and joining by it in lower case works", async () => {
+    const room = await colyseus.createRoom("game", {});
+    expect(room.roomId).toMatch(/^[A-HJKMN-Z]{6}$/);
+    await colyseus.connectTo(room, { nickname: "Ann" });
+    const guest = await colyseus.sdk.joinById(normalizeRoomCode(room.roomId.toLowerCase())!, { nickname: "Bob" });
+    expect(guest.roomId).toBe(room.roomId);
+    expect(room.state.players.size).toBe(2);
+  });
+
+  it("an unknown code fails", async () => {
+    await expect(colyseus.sdk.joinById("ABCDEF", { nickname: "X" })).rejects.toThrow();
   });
 
   it("unknown room id is refused", async () => {

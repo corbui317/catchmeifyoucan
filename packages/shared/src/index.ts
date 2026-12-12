@@ -15,3 +15,4 @@ export * from "./grapple";
 export * from "./odds";
 export * from "./lobby-practice";
 export * from "./items";
+export * from "./room-code";

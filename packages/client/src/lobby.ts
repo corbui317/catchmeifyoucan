@@ -4,6 +4,7 @@ import {
   MAX_PLAYERS,
   MAPS,
   suggestMapId,
+  normalizeRoomCode,
   MIN_PLAYERS,
   PLAYER_COLORS,
   type JoinOptions,
@@ -20,9 +21,28 @@ export interface LobbyPlayer {
   lastRoundScore: number;
 }
 
-/** Room id lives in the URL hash so a copied link is the invite. */
+/** Room code lives in the URL hash so a copied link is the invite. */
 const roomIdFromUrl = () => new URLSearchParams(location.hash.slice(1)).get("room");
 const linkFor = (roomId: string) => `${location.origin}${location.pathname}#room=${encodeURIComponent(roomId)}`;
+
+const PROFILE_KEY = "catchme.profile";
+
+/** Nickname, color and hat remembered in this browser. */
+function loadProfile(): JoinOptions {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "{}") as JoinOptions;
+    return { nickname: String(p.nickname ?? ""), color: p.color, hat: p.hat };
+  } catch {
+    return {};
+  }
+}
+function saveProfile(p: JoinOptions) {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  } catch {
+    /* private mode: nothing to remember */
+  }
+}
 
 function esc(s: string) {
   const d = document.createElement("div");
@@ -30,20 +50,30 @@ function esc(s: string) {
   return d.innerHTML;
 }
 
-/** Show the join/create form; resolves with a connected room. Errors are shown in the form. */
+/** Show the start menu (profile, Host game, Join game); resolves with a connected room. Errors are shown in the menu. */
 export function enterRoom(client: Client): Promise<Room> {
-  const roomId = roomIdFromUrl();
-  let color: string = PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]!;
+  const saved = loadProfile();
+  let color: string = (PLAYER_COLORS as readonly string[]).includes(saved.color ?? "")
+    ? saved.color!
+    : PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)]!;
+  const invite = roomIdFromUrl();
   panel.style.display = "block";
   panel.innerHTML = `
-    <h2>${roomId ? "Join room" : "Create a room"}</h2>
+    <h2>Catch me if you can</h2>
     <label>Nickname <input type="text" id="nick" maxlength="16" /></label>
     <div id="colors">${PLAYER_COLORS.map((c) => `<span data-c="${c}" style="background:${c}"></span>`).join("")}</div>
     <label>Hat <select id="hat">${HATS.map((h) => `<option>${h}</option>`).join("")}</select></label>
-    <button id="go">${roomId ? "Join" : "Create room"}</button>
+    <button id="host">Host game</button>
+    <label>Room code or invite link <input type="text" id="code" autocomplete="off" spellcheck="false" /></label>
+    <button id="join">Join game</button>
     <div id="error"></div>`;
   const nick = panel.querySelector<HTMLInputElement>("#nick")!;
+  const hat = panel.querySelector<HTMLSelectElement>("#hat")!;
+  const codeInput = panel.querySelector<HTMLInputElement>("#code")!;
   const err = panel.querySelector<HTMLElement>("#error")!;
+  nick.value = saved.nickname ?? "";
+  if ((HATS as readonly string[]).includes(saved.hat ?? "")) hat.value = saved.hat!;
+  if (invite) codeInput.value = normalizeRoomCode(invite) ?? invite;
   const paint = () =>
     panel.querySelectorAll<HTMLElement>("#colors span").forEach((el) => el.classList.toggle("sel", el.dataset.c === color));
   panel.querySelectorAll<HTMLElement>("#colors span").forEach((el) =>
@@ -55,20 +85,31 @@ export function enterRoom(client: Client): Promise<Room> {
   paint();
 
   return new Promise((resolve) => {
-    const go = panel.querySelector<HTMLButtonElement>("#go")!;
-    go.addEventListener("click", async () => {
-      const options: JoinOptions = { nickname: nick.value, color, hat: panel.querySelector<HTMLSelectElement>("#hat")!.value };
-      go.disabled = true;
+    const hostBtn = panel.querySelector<HTMLButtonElement>("#host")!;
+    const joinBtn = panel.querySelector<HTMLButtonElement>("#join")!;
+    const run = async (joinCode: string | null) => {
+      const options: JoinOptions = { nickname: nick.value, color, hat: hat.value };
+      saveProfile(options);
+      hostBtn.disabled = joinBtn.disabled = true;
       err.textContent = "";
       try {
-        const room = roomId ? await client.joinById(roomId, options) : await client.create("game", options);
-        if (!roomId) history.replaceState(null, "", linkFor(room.roomId));
+        const room = joinCode ? await client.joinById(joinCode, options) : await client.create("game", options);
+        history.replaceState(null, "", linkFor(room.roomId));
         panel.style.display = "none";
         resolve(room);
       } catch (e) {
-        err.textContent = describeError(e, !!roomId);
-        go.disabled = false;
+        err.textContent = describeError(e, !!joinCode);
+        hostBtn.disabled = joinBtn.disabled = false;
       }
+    };
+    hostBtn.addEventListener("click", () => void run(null));
+    joinBtn.addEventListener("click", () => {
+      const code = normalizeRoomCode(codeInput.value);
+      if (!code) {
+        err.textContent = "That isn't a room code. Codes are 6 letters, or paste the invite link.";
+        return;
+      }
+      void run(code);
     });
   });
 }
@@ -76,9 +117,9 @@ export function enterRoom(client: Client): Promise<Room> {
 function describeError(e: unknown, joining: boolean): string {
   const msg = String((e as { message?: string })?.message ?? e);
   if (/locked|full|maxClients/i.test(msg)) return `This room is full (${MAX_PLAYERS} players max).`;
-  if (/not found|invalid|no rooms|room id/i.test(msg)) return "That room doesn't exist (the link may be old or wrong).";
+  if (/not found|invalid|no rooms|room id/i.test(msg)) return "No such room. Check the code, or the room may have closed.";
   if (/connect|network|fetch|websocket/i.test(msg)) return "Could not reach the game server.";
-  return joining ? `Could not join: ${msg}` : `Could not create room: ${msg}`;
+  return joining ? `Could not join: ${msg}` : `Could not host a game: ${msg}`;
 }
 
 /** Live lobby list, link copy button, and host-only round length control. */
