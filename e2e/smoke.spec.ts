@@ -11,18 +11,19 @@ test("creates a room, joins it from a second page, and starts a round", async ({
   const host = await (await browser.newContext()).newPage();
   watchErrors(host, errors);
   await host.goto("/");
-  await expect(host.locator("#panel h2")).toHaveText("Create a room");
+  await expect(host.locator("#panel h2")).toHaveText("Catch me if you can");
   await host.fill("#nick", "Host");
-  await host.click("#go");
-  await expect(host).toHaveURL(/#room=/);
+  await host.click("#host");
+  await expect(host).toHaveURL(/#room=[A-HJKMN-Z]{6}$/);
+  const code = host.url().split("#room=")[1]!;
   await expect(host.locator("#count")).toHaveText("1");
 
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
-  await guest.goto(host.url());
-  await expect(guest.locator("#panel h2")).toHaveText("Join room");
+  await guest.goto("/");
   await guest.fill("#nick", "Guest");
-  await guest.click("#go");
+  await guest.fill("#code", code.toLowerCase()); // typed by hand, any case
+  await guest.click("#join");
 
   for (const page of [host, guest]) {
     await expect(page.locator("#count")).toHaveText("2");
@@ -51,7 +52,7 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   watchErrors(host, errors);
   await host.goto("/");
   await host.fill("#nick", "Host");
-  await host.click("#go");
+  await host.click("#host");
   await expect(host.locator("#count")).toHaveText("1");
 
   // Map choice lives on the dashboard window (opened by F near the console); show it directly here.
@@ -63,8 +64,9 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
   await guest.goto(host.url());
+  await expect(guest.locator("#code")).toHaveValue(host.url().split("#room=")[1]!); // invite link prefills the code
   await guest.fill("#nick", "Guest");
-  await guest.click("#go");
+  await guest.click("#join");
   await expect(guest.locator("#settings")).toContainText("Map 2");
 
   await host.click("#start");
@@ -72,5 +74,25 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
     await expect(page.locator("#lobby")).toBeHidden();
     await expect(page.locator("#banner")).toHaveText(/CHASER|Run!/);
   }
+  expect(errors).toEqual([]);
+});
+
+test("the menu remembers the profile and reports an unknown code", async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await page.goto("/");
+  await page.fill("#nick", "Remembered");
+  await page.selectOption("#hat", "crown");
+  await page.fill("#code", "ZZZZZZ");
+  await page.click("#join");
+  await expect(page.locator("#error")).toContainText("No such room");
+  await page.fill("#code", "nope");
+  await page.click("#join");
+  await expect(page.locator("#error")).toContainText("isn't a room code");
+
+  await page.reload();
+  await expect(page.locator("#nick")).toHaveValue("Remembered");
+  await expect(page.locator("#hat")).toHaveValue("crown");
   expect(errors).toEqual([]);
 });
