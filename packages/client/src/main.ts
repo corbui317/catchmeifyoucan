@@ -9,6 +9,7 @@ import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { mapBlockers } from "./camera/blockers";
 import { buildMapMeshes, CAMERA_FAR, disposeMapMeshes } from "./map-view";
+import { buildScenery } from "./scenery";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
@@ -64,6 +65,7 @@ const orbit = new OrbitCamera();
 /** The selected map; replaced by applyMap when the host picks another. */
 let currentMap: MapDef = getMap("");
 let mapMeshes: THREE.Object3D | undefined;
+let sceneryMeshes: THREE.Object3D | undefined;
 /** Hooks run after the map changes (prediction etc. register here). */
 const onMapChange: Array<(map: MapDef) => void> = [];
 
@@ -76,8 +78,14 @@ function applyMap(map: MapDef) {
     scene.remove(mapMeshes);
     disposeMapMeshes(mapMeshes);
   }
+  if (sceneryMeshes) {
+    scene.remove(sceneryMeshes);
+    disposeMapMeshes(sceneryMeshes);
+  }
   mapMeshes = buildMapMeshes(map);
   scene.add(mapMeshes);
+  sceneryMeshes = buildScenery(map);
+  scene.add(sceneryMeshes);
   for (const f of onMapChange) f(map);
 }
 
