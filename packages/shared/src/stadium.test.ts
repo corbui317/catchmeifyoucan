@@ -165,4 +165,17 @@ describe("walls and fences", () => {
     // The sweep must actually latch onto things, or the checks above prove nothing.
     expect(hits).toBeGreaterThan(50);
   });
+
+  it("can't be grappled at all, so no hang near the top lifts a player (and the camera) over", () => {
+    const o = { x: 0, y: STADIUM.rows * STADIUM.rowRise + TUNING.aimOriginHeight, z: STADIUM.halfWidth - STADIUM.wallThickness - 0.8 };
+    for (let pitch = 0; pitch <= 1.5; pitch += 0.05) {
+      for (const dir of [
+        { x: 0, y: Math.sin(pitch), z: Math.cos(pitch) }, // the back wall behind the top row
+        { x: Math.cos(pitch), y: Math.sin(pitch), z: 0 }, // along the top row toward the end fence
+      ]) {
+        // Nothing else stands in the way up here, so every shot is a clean miss.
+        expect(grappleTarget(MAP, { origin: o, dir })).toBeUndefined();
+      }
+    }
+  });
 });

@@ -4,7 +4,7 @@ import { clampCameraDistance, type Blocker, type Vec3 } from "./collision";
 export const CAMERA_DISTANCE = 7 * PLAYER_SCALE;
 export const CAMERA_RADIUS = 0.4;
 const MIN_PITCH = -0.2;
-const MAX_PITCH = 1.3;
+export const MAX_PITCH = 1.3;
 
 /** Orbit state driven by look deltas. Yaw 0 looks toward -z. Pure, no three.js dependency. */
 export class OrbitCamera {

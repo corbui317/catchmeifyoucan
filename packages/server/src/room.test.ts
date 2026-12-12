@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, normalizeRoomCode, padSites, type MapDef } from "@catchme/shared";
-import { GameRoom } from "./room";
+import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, isRoomCode, normalizeRoomCode, padSites, type MapDef } from "@catchme/shared";
+import { GameRoom, claimRoomCode, releaseRoomCode } from "./room";
 import type { GameState } from "./state";
 
 let colyseus: ColyseusTestServer;
@@ -34,7 +34,7 @@ describe("rooms and lobby", () => {
 
   it("hosting returns a 6-letter code and joining by it in lower case works", async () => {
     const room = await colyseus.createRoom("game", {});
-    expect(room.roomId).toMatch(/^[A-HJKMN-Z]{6}$/);
+    expect(isRoomCode(room.roomId)).toBe(true);
     await colyseus.connectTo(room, { nickname: "Ann" });
     const guest = await colyseus.sdk.joinById(normalizeRoomCode(room.roomId.toLowerCase())!, { nickname: "Bob" });
     expect(guest.roomId).toBe(room.roomId);
@@ -45,8 +45,21 @@ describe("rooms and lobby", () => {
     await expect(colyseus.sdk.joinById("ABCDEF", { nickname: "X" })).rejects.toThrow();
   });
 
-  it("unknown room id is refused", async () => {
-    await expect(colyseus.sdk.joinById("nope", { nickname: "X" })).rejects.toThrow();
+  it("never hands out a code another room holds, and fails loudly when no free code turns up", async () => {
+    const first = await claimRoomCode(() => "BBBBBB");
+    expect(first).toBe("BBBBBB");
+    await expect(claimRoomCode(() => "BBBBBB")).rejects.toThrow(/free room code/);
+    releaseRoomCode("BBBBBB");
+    await expect(claimRoomCode(() => "BBBBBB")).resolves.toBe("BBBBBB");
+    releaseRoomCode("BBBBBB");
+  });
+
+  it("frees a room's code when the room closes", async () => {
+    const room = await colyseus.createRoom("game", {});
+    const code = room.roomId;
+    await room.disconnect();
+    await expect(claimRoomCode(() => code)).resolves.toBe(code);
+    releaseRoomCode(code);
   });
 
   it("promotes the next player to host when the host leaves", async () => {
