@@ -131,7 +131,9 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   lobby.innerHTML = `
     <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
     <ul id="list"></ul>
+    <div id="invite">Room code <b id="roomcode">${esc(room.roomId)}</b></div>
     <button id="copy">Copy invite link</button>
+    <button id="leave">Leave room</button>
     <div id="settings"></div>
     <button id="start">Start round</button>
     <div id="hint"></div>`;
@@ -145,6 +147,16 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     }
   });
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
+  // Reloading rebuilds the whole game view (renderer, listeners, input) from scratch, which is safer than
+  // tearing it down by hand. The server hands host to the next player when the socket closes.
+  lobby.querySelector("#leave")!.addEventListener("click", async () => {
+    history.replaceState(null, "", location.pathname);
+    try {
+      await room.leave();
+    } finally {
+      location.reload();
+    }
+  });
 
   const refresh = () => {
     const isHost = state.hostId === me;
