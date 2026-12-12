@@ -734,48 +734,114 @@ function buildTerracedBowlMap(): MapDef {
 export const MAP_2: MapDef = buildTerracedBowlMap();
 
 /**
- * The lobby room: a small flat round room, about 20 units across, where everyone stands whenever no
- * round is running. Not a playable round map, so it is not in MAPS.
+ * The lobby stadium's measurements (world units). The field runs along x, the long sides are at
+ * z = +-`halfWidth`, the ends at x = +-`halfLength`. Everything is a plain block, so the stadium is
+ * built from the same pieces as the round maps.
  */
-const lobbyRings: RingDef[] = [{ innerRadius: 0, outerRadius: 10, y: 0 }];
+export const STADIUM = {
+  /** Half the overall length (x) and width (z): the stadium is 60 by 40. */
+  halfLength: 30,
+  halfWidth: 20,
+  /** Half the length and width of the field, end zones included (40 by 20). */
+  fieldHalfLength: 20,
+  fieldHalfWidth: 10,
+  /** Depth of each end zone, measured in from the field's ends. The practice props stand in the +x one. */
+  endZoneDepth: 5,
+  /** Distance from the field's side to the first bleacher row: the running track. */
+  trackWidth: 2,
+  /** Bleacher rows per long side: each `rowDepth` deep and `rowRise` higher than the one before. */
+  rows: 5,
+  rowDepth: 1.4,
+  rowRise: 0.9,
+  /** Thickness of the back wall and end fences. */
+  wallThickness: 1,
+  /**
+   * Height of the back walls and fences. Taller than the top row (rows * rowRise) plus a double
+   * jump (about 2.7) and well past where the orbit camera can rise, so nothing gets over or sees over.
+   */
+  wallHeight: 20,
+  /** Radius of the outer safety border: just outside the stadium's corners. */
+  borderRadius: 38,
+} as const;
 
-/** A practice block standing across the room's edge at `polar` radians, `long` units long. */
-function lobbyBlock(polar: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
-  return {
-    kind: "block", x: Math.cos(polar) * 7.8, z: Math.sin(polar) * 7.8, angle: polar + Math.PI / 2,
-    halfX: 2.2, halfZ: 0.6, cornerRadius: 0.4, height: 2.5, walkableTop: true, ...extra,
-  };
+/** Where the practice props stand: the middle of the +x end zone. */
+const END_ZONE_X = STADIUM.fieldHalfLength - STADIUM.endZoneDepth / 2;
+
+/** A flat wall piece of the stadium, `halfLength` along its `angle`, standing on the floor. */
+function stadiumWall(x: number, z: number, angle: number, halfLength: number, halfThickness: number, height: number, walkableTop = false): WallDef {
+  return { x, z, angle, halfLength, halfThickness, height, ...(walkableTop ? { walkableTop } : {}) };
 }
 
-/** Practice props: a block with a slide-only opening, a block with a ladder, and one cycling pad between them. */
-const lobbyCover: CoverDef[] = [
-  lobbyBlock(Math.PI / 4, { openings: [{ center: 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] }),
-  lobbyBlock((3 * Math.PI) / 4),
+function buildStadiumWalls(): WallDef[] {
+  const s = STADIUM;
+  const walls: WallDef[] = [];
+  const stands = s.halfWidth - s.wallThickness;
+  const first = s.fieldHalfWidth + s.trackWidth;
+  const rowDepth = (stands - first) / s.rows;
+  for (const side of [-1, 1]) {
+    // Stepped rows you climb by jumping from one to the next. They stop at the end fences.
+    for (let k = 0; k < s.rows; k++) {
+      walls.push(stadiumWall(0, side * (first + rowDepth * (k + 0.5)), 0, s.halfLength - s.wallThickness, rowDepth / 2, s.rowRise * (k + 1), true));
+    }
+    // Tall back wall behind the top row.
+    walls.push(stadiumWall(0, side * (s.halfWidth - s.wallThickness / 2), 0, s.halfLength, s.wallThickness / 2, s.wallHeight));
+    // Tall fence closing each end.
+    walls.push(stadiumWall(side * (s.halfLength - s.wallThickness / 2), 0, Math.PI / 2, s.halfWidth, s.wallThickness / 2, s.wallHeight));
+  }
+  return walls;
+}
+
+/** Goalposts: two solid uprights at each end of the field, with no walkable top. */
+function buildGoalposts(): PillarDef[] {
+  const posts: PillarDef[] = [];
+  for (const end of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      posts.push({ kind: "pillar", x: end * (STADIUM.fieldHalfLength + 0.5), z: side * 2.3, radius: 0.25, height: 5 });
+    }
+  }
+  return posts;
+}
+
+/** Practice block standing in the +x end zone, its long axis along z, at `z`. */
+function lobbyBlock(z: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
+  return { kind: "block", x: END_ZONE_X, z, angle: Math.PI / 2, halfX: 2.2, halfZ: 0.6, cornerRadius: 0.4, height: 2.5, walkableTop: true, ...extra };
+}
+
+const stadiumRings: RingDef[] = [{ innerRadius: 0, outerRadius: STADIUM.borderRadius, y: 0 }];
+
+/** Practice props and goalposts: a block with a slide-only opening, a block with a ladder, and the goalposts. */
+const stadiumCover: CoverDef[] = [
+  lobbyBlock(-6.5, { openings: [{ center: 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] }),
+  lobbyBlock(6.5),
+  ...buildGoalposts(),
 ];
 
 /**
- * The lobby room: a small flat round room, about 20 units across, where everyone stands whenever no
- * round is running. Not a playable round map, so it is not in MAPS. Along the near wall it holds
- * practice props that follow the same rules as the maps: a slide opening, a ladder to a roof, and a
- * pad that cycles through every pickup type.
+ * The lobby: a shrunken football stadium, about 60 by 40 units, where everyone stands whenever no
+ * round is running (about 10 s to run from end to end). A flat field with a running track around
+ * it, stepped bleachers on both long sides, tall walls and fences all round, and solid goalposts.
+ * In the +x end zone stand practice props that follow the same rules as the maps: a slide
+ * opening, a ladder to a roof, and a pad that cycles through every pickup type. Not a playable
+ * round map, so it is not in MAPS. The circular border is only an outer safety limit.
  */
 export const LOBBY_MAP: MapDef = {
   id: "lobby",
   name: "Lobby",
   defaultRoundSeconds: 0,
-  rings: lobbyRings,
+  rings: stadiumRings,
   ramps: [],
-  walls: [],
-  cover: lobbyCover,
-  ladders: [ladderOnCover({ rings: lobbyRings, ramps: [] }, lobbyCover[1]!, Math.PI + (3 * Math.PI) / 4, 1.4)],
-  outerRadius: 10,
-  border: { innerRadius: 10, thickness: 0.6, height: 1.2 },
-  runnerSpawnRadius: 6,
+  walls: buildStadiumWalls(),
+  cover: stadiumCover,
+  ladders: [ladderOnCover({ rings: stadiumRings, ramps: [] }, stadiumCover[1]!, Math.PI, 1.4)],
+  outerRadius: STADIUM.borderRadius,
+  border: { innerRadius: STADIUM.borderRadius, thickness: 0.6, height: 1.2 },
+  /** Players spawn on a small circle around midfield. */
+  runnerSpawnRadius: 3,
   chaserSpawn: { x: 0, z: 0 },
-  padSpots: [{ x: 0, z: 7.5 }],
+  padSpots: [{ x: END_ZONE_X, z: 0 }],
 };
 
-/** Where player `index` of `count` stands in the lobby room. */
+/** Where player `index` of `count` stands in the lobby: around midfield. */
 export function lobbySpawn(index: number, count: number): SpawnPoint {
   return runnerSpawn(LOBBY_MAP, index, count);
 }
