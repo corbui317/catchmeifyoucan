@@ -10,7 +10,7 @@ const limiter = new JoinLimiter(() => now);
 let colyseus: ColyseusTestServer;
 let undo: () => void;
 beforeAll(async () => {
-  colyseus = await boot(new Server({ transport: new WebSocketTransport() }).define("game", GameRoom));
+  colyseus = await boot(new Server({ transport: new WebSocketTransport() }).define("game", GameRoom), 2570);
   undo = limitJoins(limiter);
 });
 afterAll(async () => {
