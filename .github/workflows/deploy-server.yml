@@ -1,0 +1,95 @@
+name: Deploy server
+
+# Runs on the self-hosted runner on the game server (see docs/SELF-HOSTING.md, step 5).
+# Fires after CI passes on a push to main, or from the "Run workflow" button.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a queued one waits instead of cancelling a deploy halfway through.
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # workflow_run's branch filter matches a fork's branch named main too, so also require a
+    # push to this repository. Manual runs are allowed from main only.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: [self-hosted, linux, catchme-deploy]
+    timeout-minutes: 20
+    env:
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+      # Commit CI passed on; empty for a manual run, which deploys the tip of main.
+      CI_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check DEPLOY_DIR
+        run: |
+          if [ -z "$DEPLOY_DIR" ] || [ ! -d "$DEPLOY_DIR/.git" ]; then
+            echo "::error::Set the DEPLOY_DIR repository variable to the server's clone of the repo."
+            exit 1
+          fi
+
+      - name: Pick the commit to deploy
+        id: pick
+        working-directory: ${{ env.DEPLOY_DIR }}
+        run: |
+          git fetch --no-tags --force origin main
+          tip=$(git rev-parse FETCH_HEAD)
+          # CI runs can finish out of order. Only deploy the commit that is still the tip of
+          # main; if main has moved on, the newer commit's CI run deploys it instead.
+          if [ -n "$CI_SHA" ] && [ "$CI_SHA" != "$tip" ]; then
+            echo "main has moved past $CI_SHA (now $tip); skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "sha=$tip" >> "$GITHUB_OUTPUT"
+          echo "prev=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        if: steps.pick.outputs.skip != 'true'
+        working-directory: ${{ env.DEPLOY_DIR }}
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          PREV: ${{ steps.pick.outputs.prev }}
+        run: |
+          # Brings up the given commit and waits up to 90 s for Docker to report it healthy.
+          # Only the game server is rebuilt; cloudflared keeps running.
+          deploy() {
+            # --force drops edits to tracked files; untracked files such as .env stay.
+            git checkout --force --detach "$1"
+            docker compose up -d --build --no-deps server
+            for _ in $(seq 1 18); do
+              sleep 5
+              status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q server)" 2>/dev/null || true)
+              echo "health: ${status:-starting}"
+              [ "$status" = healthy ] && return 0
+            done
+            return 1
+          }
+
+          echo "Deploying $SHA (was $PREV)"
+          if deploy "$SHA"; then
+            docker image prune -f
+            echo "Deployed $SHA"
+            exit 0
+          fi
+
+          echo "::error::$SHA did not become healthy within 90 s. Rolling back to $PREV."
+          docker compose logs --tail 100 server || true
+          if deploy "$PREV"; then
+            echo "::error::Rolled back to $PREV."
+          else
+            echo "::error::Rollback to $PREV is not healthy either. Check the server by hand."
+          fi
+          exit 1
