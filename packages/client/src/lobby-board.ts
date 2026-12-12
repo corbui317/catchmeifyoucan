@@ -27,10 +27,24 @@ export function boardTitle(roundsPlayed: number): string {
   return roundsPlayed > 0 ? `Scoreboard: round ${roundsPlayed}` : "Waiting for players";
 }
 
+/**
+ * Where the scoreboard hangs: on the inside of the west (-x) end fence, the end opposite the practice
+ * props, its top edge level with the fence top and its face turned to the field.
+ */
+export const BOARD_SIZE = { width: 14, height: 10.5, depth: 0.6 } as const;
+export const BOARD_PLACEMENT = {
+  x: -(STADIUM.halfLength - STADIUM.wallThickness - BOARD_SIZE.depth / 2),
+  /** Height of the screen's centre. */
+  y: STADIUM.wallHeight - BOARD_SIZE.height / 2,
+  z: 0,
+  /** Turns the screen's +z face toward +x, the field. */
+  rotationY: Math.PI / 2,
+} as const;
+
 const W = 512;
 const H = 384;
 
-/** The big scoreboard standing at the edge of the lobby room, facing the middle. Redraw with `update`. */
+/** The big scoreboard screen hung on the west end fence, facing the field. Redraw with `update`. */
 export class LobbyBoard {
   readonly root = new THREE.Group();
   private readonly canvas = document.createElement("canvas");
@@ -40,16 +54,13 @@ export class LobbyBoard {
     this.canvas.width = W;
     this.canvas.height = H;
     this.texture = new THREE.CanvasTexture(this.canvas);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), new THREE.MeshBasicMaterial({ map: this.texture }));
-    face.position.set(0, 5, 0.31);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(8.4, 6.4, 0.6), new THREE.MeshToonMaterial({ color: 0x1b1b2f }));
-    frame.position.set(0, 5, 0);
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.6), new THREE.MeshToonMaterial({ color: 0x1b1b2f }));
-    legs.position.set(0, 1, 0);
-    this.root.add(frame, face, legs);
-    // Against the west end fence, turned to face the field.
-    this.root.position.set(-(STADIUM.halfLength - STADIUM.wallThickness - 0.5), 0, 0);
-    this.root.rotation.y = Math.PI / 2;
+    const { width, height, depth } = BOARD_SIZE;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.4, height - 0.4), new THREE.MeshBasicMaterial({ map: this.texture }));
+    face.position.z = depth / 2 + 0.01;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), new THREE.MeshToonMaterial({ color: 0x1b1b2f }));
+    this.root.add(frame, face);
+    this.root.position.set(BOARD_PLACEMENT.x, BOARD_PLACEMENT.y, BOARD_PLACEMENT.z);
+    this.root.rotation.y = BOARD_PLACEMENT.rotationY;
     this.update([], 0);
   }
 
