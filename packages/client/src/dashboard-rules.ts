@@ -1,8 +1,8 @@
-import { LOBBY_MAP } from "@catchme/shared";
+import { STADIUM } from "@catchme/shared";
 import { inRound } from "./hud-rules";
 
-/** Where the dashboard stands in the lobby room: against the wall, off to one side of the scoreboard. */
-export const DASHBOARD_POSITION = { x: -(LOBBY_MAP.outerRadius - 2.2) * Math.SQRT1_2, z: (LOBBY_MAP.outerRadius - 2.2) * Math.SQRT1_2 } as const;
+/** Where the dashboard stands in the lobby stadium: on the running track along the sideline, at midfield. */
+export const DASHBOARD_POSITION = { x: 0, z: -(STADIUM.fieldHalfWidth + STADIUM.trackWidth / 2) } as const;
 /** How close (units, plan view) a player must stand to use it. */
 export const DASHBOARD_REACH = 3.5;
 

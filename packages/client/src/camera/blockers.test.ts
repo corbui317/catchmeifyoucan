@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MAP_1, MAP_2, coverBounds, groundHeight, type CoverDef, type MapDef } from "@catchme/shared";
+import { LOBBY_MAP, MAP_1, MAP_2, STADIUM, coverBounds, groundHeight, type CoverDef, type MapDef } from "@catchme/shared";
 import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
 import { clampCameraDistance, type Vec3 } from "./collision";
+import { CAMERA_RADIUS } from "./orbit";
 
 const R = 0.4;
 const unit = (x: number, y: number, z: number): Vec3 => {
@@ -185,5 +186,32 @@ describe("ladders and roofs", () => {
     const at = { x: (piece as { x?: number }).x ?? 0, z: (piece as { z?: number }).z ?? 0 };
     const b = coverBlocker(piece, 0);
     expect(b.hit({ x: at.x, y: piece.height - 0.2, z: at.z }, unit(0, 1, 0), 3, R)).not.toBeNull();
+  });
+});
+
+describe("lobby stadium", () => {
+  const blockers = mapBlockers(LOBBY_MAP);
+  const pitchMax = 1.3;
+  /** Camera pivot positions: floor, mid bleachers and the top row on each side, plus both ends. */
+  const pivots: Vec3[] = [
+    { x: 0, y: 2.25, z: 0 },
+    { x: 0, y: 2.25 + STADIUM.rows * STADIUM.rowRise, z: STADIUM.halfWidth - STADIUM.wallThickness - 0.8 },
+    { x: 0, y: 2.25 + STADIUM.rows * STADIUM.rowRise, z: -(STADIUM.halfWidth - STADIUM.wallThickness - 0.8) },
+    { x: STADIUM.halfLength - STADIUM.wallThickness - 0.8, y: 2.25, z: 0 },
+    { x: -(STADIUM.halfLength - STADIUM.wallThickness - 0.8), y: 2.25, z: 0 },
+  ];
+  it("never lets the camera past the walls or fences, at any angle or height", () => {
+    const reach = 7 * 1.5;
+    for (const o of pivots) {
+      for (let yaw = 0; yaw < 360; yaw += 10) {
+        for (let pitch = -0.2; pitch <= pitchMax; pitch += 0.1) {
+          const c = Math.cos(pitch);
+          const dir = { x: Math.sin((yaw * Math.PI) / 180) * c, y: Math.sin(pitch), z: Math.cos((yaw * Math.PI) / 180) * c };
+          const d = clampCameraDistance(o, dir, reach, blockers, CAMERA_RADIUS);
+          expect(Math.abs(o.x + dir.x * d)).toBeLessThanOrEqual(STADIUM.halfLength - STADIUM.wallThickness + 1e-6);
+          expect(Math.abs(o.z + dir.z * d)).toBeLessThanOrEqual(STADIUM.halfWidth - STADIUM.wallThickness + 1e-6);
+        }
+      }
+    }
   });
 });

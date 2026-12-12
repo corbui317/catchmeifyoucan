@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LOBBY_MAP } from "@catchme/shared";
+import { STADIUM } from "@catchme/shared";
 
 export interface BoardPlayer {
   nickname: string;
@@ -47,8 +47,9 @@ export class LobbyBoard {
     const legs = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 0.6), new THREE.MeshToonMaterial({ color: 0x1b1b2f }));
     legs.position.set(0, 1, 0);
     this.root.add(frame, face, legs);
-    // Against the far wall (z = -radius), turned to face the room's center.
-    this.root.position.set(0, 0, -(LOBBY_MAP.outerRadius - 1));
+    // Against the west end fence, turned to face the field.
+    this.root.position.set(-(STADIUM.halfLength - STADIUM.wallThickness - 0.5), 0, 0);
+    this.root.rotation.y = Math.PI / 2;
     this.update([], 0);
   }
 
