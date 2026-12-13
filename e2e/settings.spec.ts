@@ -4,6 +4,8 @@ test("settings: open from the start menu, change a slider, keep it after reload"
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.keyboard.press("Space"); // past the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
   await expect(page.locator("#volume")).toHaveCount(0);
 
   await page.click("#gear");
@@ -14,6 +16,8 @@ test("settings: open from the start menu, change a slider, keep it after reload"
   await expect(page.locator("#settingsmenu")).toBeHidden();
 
   await page.reload();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
   await page.keyboard.press("Escape"); // and opens it again
   await expect(page.locator("#settingsmenu")).toBeVisible();
   await expect(page.locator('#settingsmenu input[data-audio="music"]')).toHaveValue("0.2");
