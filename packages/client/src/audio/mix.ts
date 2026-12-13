@@ -47,30 +47,3 @@ export class StepTracker {
     this.last = null;
   }
 }
-
-export interface Volumes {
-  music: number;
-  sfx: number;
-}
-export const DEFAULT_VOLUMES: Volumes = { music: 0.4, sfx: 0.8 };
-const STORAGE_KEY = "catchme.volumes";
-
-type Store = Pick<Storage, "getItem" | "setItem">;
-
-export function loadVolumes(store: Store): Volumes {
-  try {
-    const raw = JSON.parse(store.getItem(STORAGE_KEY) ?? "null");
-    const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? clamp01(v) : d);
-    return { music: num(raw?.music, DEFAULT_VOLUMES.music), sfx: num(raw?.sfx, DEFAULT_VOLUMES.sfx) };
-  } catch {
-    return { ...DEFAULT_VOLUMES };
-  }
-}
-
-export function saveVolumes(store: Store, v: Volumes) {
-  try {
-    store.setItem(STORAGE_KEY, JSON.stringify(v));
-  } catch {
-    /* storage unavailable (private mode): volumes just won't persist */
-  }
-}

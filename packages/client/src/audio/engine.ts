@@ -1,4 +1,4 @@
-import { DEFAULT_VOLUMES, loadVolumes, saveVolumes, type Volumes } from "./mix";
+import { DEFAULT_SETTINGS, type AudioSettings } from "../settings/settings";
 
 /**
  * Web Audio engine. Every sound is synthesized at runtime (no audio files are
@@ -7,11 +7,12 @@ import { DEFAULT_VOLUMES, loadVolumes, saveVolumes, type Volumes } from "./mix";
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
+  private masterGain!: GainNode;
   private musicGain!: GainNode;
   private sfxGain!: GainNode;
   private noise!: AudioBuffer;
   private musicTimer: number | undefined;
-  volumes: Volumes = loadVolumes(localStorage);
+  audio: AudioSettings = { ...DEFAULT_SETTINGS.audio };
 
   /** Call from a user gesture (click / key); safe to call repeatedly. */
   unlock() {
@@ -19,29 +20,32 @@ export class AudioEngine {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
       const ctx = (this.ctx = new Ctor());
+      this.masterGain = ctx.createGain();
       this.musicGain = ctx.createGain();
       this.sfxGain = ctx.createGain();
-      this.musicGain.connect(ctx.destination);
-      this.sfxGain.connect(ctx.destination);
+      this.masterGain.connect(ctx.destination);
+      this.musicGain.connect(this.masterGain);
+      this.sfxGain.connect(this.masterGain);
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.applyVolumes();
+      this.applyAudio();
       this.startMusic();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
 
-  setVolumes(v: Partial<Volumes>) {
-    this.volumes = { ...this.volumes, ...v };
-    saveVolumes(localStorage, this.volumes);
-    this.applyVolumes();
+  /** Apply the audio settings: instantly, and again after the context is created. */
+  setAudio(a: AudioSettings) {
+    this.audio = a;
+    this.applyAudio();
   }
 
-  private applyVolumes() {
+  private applyAudio() {
     if (!this.ctx) return;
-    this.musicGain.gain.value = this.volumes.music * 0.35;
-    this.sfxGain.gain.value = this.volumes.sfx;
+    this.masterGain.gain.value = this.audio.muteAll ? 0 : this.audio.master;
+    this.musicGain.gain.value = this.audio.music * 0.35;
+    this.sfxGain.gain.value = this.audio.sfx;
   }
 
   private tone(freq: number, start: number, dur: number, gain: number, type: OscillatorType, out: AudioNode, endFreq = freq) {
@@ -78,9 +82,9 @@ export class AudioEngine {
 
   /** `gain` is 0..1, already scaled by distance for positional sounds. */
   footstep(gain: number) {
-    if (!this.ctx || gain < 0.01) return;
+    if (!this.ctx || gain * this.audio.footsteps < 0.01) return;
     const t = this.ctx.currentTime;
-    this.burst(t, 0.08, 0.6 * gain, 500 + Math.random() * 200, 150, 1.2);
+    this.burst(t, 0.08, 0.6 * gain * this.audio.footsteps, 500 + Math.random() * 200, 150, 1.2);
   }
 
   dive(gain = 1) {
@@ -159,8 +163,9 @@ export class AudioEngine {
   heartbeat(gain = 1) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.tone(70, t, 0.14, 0.7 * gain, "sine", this.sfxGain, 40);
-    this.tone(60, t + 0.17, 0.16, 0.5 * gain, "sine", this.sfxGain, 35);
+    const g = gain * this.audio.heartbeat;
+    this.tone(70, t, 0.14, 0.7 * g, "sine", this.sfxGain, 40);
+    this.tone(60, t + 0.17, 0.16, 0.5 * g, "sine", this.sfxGain, 35);
   }
 
   /** Simple looping background music: a gentle pentatonic arpeggio over a drone. */
@@ -192,5 +197,3 @@ export class AudioEngine {
     this.ctx = null;
   }
 }
-
-export { DEFAULT_VOLUMES };
