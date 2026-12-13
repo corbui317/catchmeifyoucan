@@ -1,4 +1,4 @@
-import { saveSettings, type AudioSettings, type Settings } from "./settings";
+import { QUALITIES, RANGES, saveSettings, type AudioSettings, type ControlSettings, type InterfaceSettings, type Settings, type VideoSettings } from "./settings";
 
 const TABS = ["Audio", "Controls", "Keybindings", "Video", "Interface", "Room"] as const;
 const SLIDERS: { key: Exclude<keyof AudioSettings, "muteAll">; label: string }[] = [
@@ -54,9 +54,81 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
   };
   const setAudio = (patch: Partial<AudioSettings>) => change({ ...settings, audio: { ...settings.audio, ...patch } });
 
+  const setControls = (patch: Partial<ControlSettings>) => change({ ...settings, controls: { ...settings.controls, ...patch } });
+  const setVideo = (patch: Partial<VideoSettings>) => change({ ...settings, video: { ...settings.video, ...patch } });
+  const setInterface = (patch: Partial<InterfaceSettings>) => change({ ...settings, interface: { ...settings.interface, ...patch } });
+
+  /** A labelled slider; `id` is the data-setting hook, `show` formats the value shown beside it. */
+  const slider = (label: string, id: string, v: number, r: { min: number; max: number; step: number }, show: (v: number) => string, set: (v: number) => void) => {
+    const row = document.createElement("label");
+    row.textContent = `${label} `;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(r.min);
+    input.max = String(r.max);
+    input.step = String(r.step);
+    input.dataset.setting = id;
+    input.value = String(v);
+    const out = document.createElement("output");
+    out.textContent = show(v);
+    input.addEventListener("input", () => {
+      out.textContent = show(Number(input.value));
+      set(Number(input.value));
+    });
+    row.append(input, out);
+    body.append(row);
+  };
+  const checkbox = (label: string, id: string, v: boolean, set: (v: boolean) => void) => {
+    const row = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.dataset.setting = id;
+    cb.checked = v;
+    cb.addEventListener("change", () => set(cb.checked));
+    row.append(cb, ` ${label}`);
+    body.append(row);
+  };
+  const times = (v: number) => `${v.toFixed(2)}×`;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const note = (text: string) => {
+    const p = document.createElement("p");
+    p.className = "soon";
+    p.textContent = text;
+    body.append(p);
+  };
+
   const showTab = (tab: string) => {
     tabButtons.forEach((b) => b.classList.toggle("sel", b.dataset.tab === tab));
     body.replaceChildren();
+    const c = settings.controls;
+    const v = settings.video;
+    const ui = settings.interface;
+    if (tab === "Controls") {
+      slider("Mouse sensitivity", "controls.mouseSens", c.mouseSens, RANGES.mouseSens, times, (x) => setControls({ mouseSens: x }));
+      checkbox("Invert Y (mouse and stick)", "controls.invertY", c.invertY, (x) => setControls({ invertY: x }));
+      slider("Gamepad look speed", "controls.padLookSens", c.padLookSens, RANGES.padLookSens, times, (x) => setControls({ padLookSens: x }));
+      slider("Stick dead zone", "controls.deadzone", c.deadzone, RANGES.deadzone, pct, (x) => setControls({ deadzone: x }));
+      return;
+    }
+    if (tab === "Video") {
+      slider("Field of view", "video.fov", v.fov, RANGES.fov, (x) => `${x}°`, (x) => setVideo({ fov: x }));
+      const row = document.createElement("label");
+      row.textContent = "Quality ";
+      const sel = document.createElement("select");
+      sel.dataset.setting = "video.quality";
+      for (const q of QUALITIES) sel.add(new Option(q[0]!.toUpperCase() + q.slice(1), q, false, q === v.quality));
+      sel.addEventListener("change", () => setVideo({ quality: sel.value as VideoSettings["quality"] }));
+      row.append(sel);
+      body.append(row);
+      checkbox("Show FPS", "video.showFps", v.showFps, (x) => setVideo({ showFps: x }));
+      note("Low: smaller picture, no dust, less scenery. Medium: full picture. High: everything. Antialiasing changes after a reload.");
+      return;
+    }
+    if (tab === "Interface") {
+      checkbox("Hide chat", "interface.hideChat", ui.hideChat, (x) => setInterface({ hideChat: x }));
+      slider("Threat glow strength", "interface.glowStrength", ui.glowStrength, RANGES.glowStrength, pct, (x) => setInterface({ glowStrength: x }));
+      return;
+    }
     if (tab !== "Audio") {
       const p = document.createElement("p");
       p.className = "soon";

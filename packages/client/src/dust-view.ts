@@ -6,6 +6,8 @@ export class DustView {
   private readonly field = new DustField();
   private readonly meshes: THREE.Mesh[] = [];
   private readonly timers = new Map<string, number>();
+  /** Off at Low quality: nothing new is emitted. */
+  enabled = true;
 
   constructor(scene: THREE.Scene) {
     const geo = new THREE.IcosahedronGeometry(1, 1);
@@ -20,7 +22,7 @@ export class DustView {
 
   /** Call every frame for each player; emits a puff behind their feet at a steady rate while `emitting`. */
   emit(id: string, emitting: boolean, pos: { x: number; y: number; z: number }, faceX: number, faceZ: number, dt: number) {
-    if (!emitting) { this.timers.delete(id); return; }
+    if (!emitting || !this.enabled) { this.timers.delete(id); return; }
     let t = (this.timers.get(id) ?? DUST_INTERVAL) + dt;
     while (t >= DUST_INTERVAL) {
       t -= DUST_INTERVAL;

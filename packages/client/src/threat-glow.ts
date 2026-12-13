@@ -51,3 +51,9 @@ export function fadeToward(current: number, target: number, dt: number, rate = 6
   const k = 1 - Math.exp(-rate * dt);
   return current + (target - current) * k;
 }
+
+/** Opacity to draw the glow at: the faded intensity scaled by the player's strength setting, kept in 0..1. */
+export function glowOpacity(shown: number, strength: number): number {
+  const o = Math.min(1, Math.max(0, shown * strength));
+  return o < 0.01 ? 0 : o;
+}

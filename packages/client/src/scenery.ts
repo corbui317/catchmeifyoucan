@@ -44,18 +44,18 @@ export function sceneryInnerRadius(map: MapDef): number {
 export const hasScenery = (map: MapDef): boolean => map.id !== "lobby" && !!map.border;
 
 /** Where the hills and trees go: all beyond the border, none inside playable space. Pure data. */
-export function sceneryPlan(map: MapDef): SceneryPiece[] {
+export function sceneryPlan(map: MapDef, density = 1): SceneryPiece[] {
   if (!hasScenery(map)) return [];
   const rand = rng(map.outerRadius * 7919);
   const inner = sceneryInnerRadius(map);
   const pieces: SceneryPiece[] = [];
-  for (let i = 0; i < HILL_COUNT; i++) {
+  for (let i = 0; i < Math.round(HILL_COUNT * density); i++) {
     const radius = 12 + rand() * 22;
     const dist = inner + radius + 10 + rand() * 260;
-    const a = (i + rand() * 0.8) / HILL_COUNT * TAU;
+    const a = (i + rand() * 0.8) / Math.round(HILL_COUNT * density) * TAU;
     pieces.push({ kind: "hill", x: Math.cos(a) * dist, z: Math.sin(a) * dist, radius, height: radius * (0.35 + rand() * 0.35) });
   }
-  for (let i = 0; i < TREE_COUNT; i++) {
+  for (let i = 0; i < Math.round(TREE_COUNT * density); i++) {
     const height = 3.5 + rand() * 3;
     const radius = height * 0.35;
     const dist = inner + radius + rand() * 120;
@@ -71,7 +71,7 @@ const toon = (color: number) => new THREE.MeshToonMaterial({ color, gradientMap:
  * View-only scenery: ground to the horizon plus low-poly hills and trees beyond the border. No
  * collision, not a camera blocker, not in map data. Few instanced meshes sharing geometry and materials.
  */
-export function buildScenery(map: MapDef): THREE.Object3D {
+export function buildScenery(map: MapDef, density = 1): THREE.Object3D {
   const group = new THREE.Group();
   if (!hasScenery(map)) return group;
   const groundY = map.rings.at(-1)!.y;
@@ -82,7 +82,7 @@ export function buildScenery(map: MapDef): THREE.Object3D {
   ground.position.y = groundY - 0.02;
   group.add(ground);
 
-  const plan = sceneryPlan(map);
+  const plan = sceneryPlan(map, density);
   const hills = plan.filter((p) => p.kind === "hill");
   const trees = plan.filter((p) => p.kind === "tree");
   const m = new THREE.Matrix4();

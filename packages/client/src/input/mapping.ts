@@ -1,4 +1,8 @@
+import type { ControlSettings } from "../settings/settings";
 import { EMPTY_FRAME, type InputFrame } from "./types";
+
+/** What the Controls tab changes; the constants below are the defaults at multiplier 1. */
+export const DEFAULT_CONTROLS: ControlSettings = { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 };
 
 /** Radians of look per pixel of mouse movement. */
 export const MOUSE_SENSITIVITY = 0.0025;
@@ -32,7 +36,7 @@ export function applyDeadzone(x: number, y: number, deadzone = STICK_DEADZONE): 
   return [(x / len) * scaled, (y / len) * scaled];
 }
 
-export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
+export function keyboardMouseToFrame(s: KeyboardMouseState, c: ControlSettings = DEFAULT_CONTROLS): InputFrame {
   const k = (...codes: string[]) => (codes.some((c) => s.keys.has(c)) ? 1 : 0);
   let moveX = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
   let moveZ = k("KeyS", "ArrowDown") - k("KeyW", "ArrowUp");
@@ -45,8 +49,8 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
     ...EMPTY_FRAME,
     moveX,
     moveZ,
-    lookDX: s.mouseDX * MOUSE_SENSITIVITY,
-    lookDY: s.mouseDY * MOUSE_SENSITIVITY,
+    lookDX: s.mouseDX * MOUSE_SENSITIVITY * c.mouseSens,
+    lookDY: s.mouseDY * MOUSE_SENSITIVITY * c.mouseSens * (c.invertY ? -1 : 1),
     sprint: k("ShiftLeft", "ShiftRight") === 1,
     jump: k("Space") === 1,
     dive: k("KeyE", "ControlLeft") === 1,
@@ -64,17 +68,17 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
  * left stick click or L3 sprint, right stick click (R3) slide, right bumper (also next spectate target) use item, Y / Triangle quick-chat (or the lobby dashboard when standing at it), bumpers cycle spectate.
  * `dt` is the time since the last read, used to turn stick deflection into a look delta.
  */
-export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
+export function gamepadToFrame(g: GamepadState, dt: number, c: ControlSettings = DEFAULT_CONTROLS): InputFrame {
   const axis = (i: number) => g.axes[i] ?? 0;
   const btn = (i: number) => g.buttons[i]?.pressed === true;
-  const [moveX, stickY] = applyDeadzone(axis(0), axis(1));
-  const [lookX, lookY] = applyDeadzone(axis(2), axis(3));
+  const [moveX, stickY] = applyDeadzone(axis(0), axis(1), c.deadzone);
+  const [lookX, lookY] = applyDeadzone(axis(2), axis(3), c.deadzone);
   return {
     ...EMPTY_FRAME,
     moveX,
     moveZ: stickY,
-    lookDX: lookX * STICK_LOOK_SPEED * dt,
-    lookDY: lookY * STICK_LOOK_SPEED * dt,
+    lookDX: lookX * STICK_LOOK_SPEED * c.padLookSens * dt,
+    lookDY: lookY * STICK_LOOK_SPEED * c.padLookSens * dt * (c.invertY ? -1 : 1),
     sprint: btn(10) || btn(6),
     jump: btn(0),
     dive: btn(1) || btn(7),
