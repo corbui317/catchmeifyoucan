@@ -1,3 +1,4 @@
+import { DEFAULT_BINDINGS, type Action, type Bindings, type PadAction } from "./bindings";
 import { EMPTY_FRAME, type InputFrame } from "./types";
 
 /** Radians of look per pixel of mouse movement. */
@@ -8,12 +9,11 @@ export const STICK_DEADZONE = 0.15;
 
 /** Raw keyboard + mouse state, as collected from DOM events. */
 export interface KeyboardMouseState {
+  /** Held keyboard codes, plus held mouse buttons as "Mouse0".."Mouse4" (only while the pointer is captured). */
   keys: ReadonlySet<string>;
   /** Accumulated mouse movement in pixels since the last read. */
   mouseDX: number;
   mouseDY: number;
-  /** Left mouse button is down while the pointer is captured. */
-  useDown?: boolean;
 }
 
 /** Raw gamepad state, as a subset of the browser Gamepad shape. */
@@ -32,10 +32,11 @@ export function applyDeadzone(x: number, y: number, deadzone = STICK_DEADZONE): 
   return [(x / len) * scaled, (y / len) * scaled];
 }
 
-export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
-  const k = (...codes: string[]) => (codes.some((c) => s.keys.has(c)) ? 1 : 0);
-  let moveX = k("KeyD", "ArrowRight") - k("KeyA", "ArrowLeft");
-  let moveZ = k("KeyS", "ArrowDown") - k("KeyW", "ArrowUp");
+export function keyboardMouseToFrame(s: KeyboardMouseState, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
+  const held = (a: Action) => bindings.keys[a].some((c) => c !== null && s.keys.has(c));
+  const k = (a: Action) => (held(a) ? 1 : 0);
+  let moveX = k("right") - k("left");
+  let moveZ = k("back") - k("forward");
   const len = Math.hypot(moveX, moveZ);
   if (len > 1) {
     moveX /= len;
@@ -47,26 +48,28 @@ export function keyboardMouseToFrame(s: KeyboardMouseState): InputFrame {
     moveZ,
     lookDX: s.mouseDX * MOUSE_SENSITIVITY,
     lookDY: s.mouseDY * MOUSE_SENSITIVITY,
-    sprint: k("ShiftLeft", "ShiftRight") === 1,
-    jump: k("Space") === 1,
-    dive: k("KeyE", "ControlLeft") === 1,
-    slide: k("KeyC") === 1,
-    use: s.useDown === true,
-    quickChat: k("KeyV") === 1,
-    interact: k("KeyF") === 1,
-    spectateCycle: (k("KeyX") - k("KeyZ")) as -1 | 0 | 1,
+    sprint: held("sprint"),
+    jump: held("jump"),
+    dive: held("dive"),
+    slide: held("slide"),
+    use: held("use"),
+    quickChat: held("quickChat"),
+    interact: held("interact"),
+    spectateCycle: (k("spectateNext") - k("spectatePrev")) as -1 | 0 | 1,
   };
 }
 
 /**
  * Standard-mapping gamepad (Xbox and PlayStation pads both report this layout in browsers):
- * left stick move, right stick look, south button (A / Cross) jump, east (B / Circle) dive,
- * left stick click or L3 sprint, right stick click (R3) slide, right bumper (also next spectate target) use item, Y / Triangle quick-chat (or the lobby dashboard when standing at it), bumpers cycle spectate.
+ * left stick moves and right stick looks (fixed); every button action is rebindable, defaults in DEFAULT_BINDINGS.
  * `dt` is the time since the last read, used to turn stick deflection into a look delta.
  */
-export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
+export function gamepadToFrame(g: GamepadState, dt: number, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
   const axis = (i: number) => g.axes[i] ?? 0;
-  const btn = (i: number) => g.buttons[i]?.pressed === true;
+  const btn = (a: PadAction) => {
+    const i = bindings.pad[a];
+    return i !== null && g.buttons[i]?.pressed === true;
+  };
   const [moveX, stickY] = applyDeadzone(axis(0), axis(1));
   const [lookX, lookY] = applyDeadzone(axis(2), axis(3));
   return {
@@ -75,14 +78,14 @@ export function gamepadToFrame(g: GamepadState, dt: number): InputFrame {
     moveZ: stickY,
     lookDX: lookX * STICK_LOOK_SPEED * dt,
     lookDY: lookY * STICK_LOOK_SPEED * dt,
-    sprint: btn(10) || btn(6),
-    jump: btn(0),
-    dive: btn(1) || btn(7),
-    slide: btn(11),
-    use: btn(5),
-    quickChat: btn(3),
-    interact: btn(3),
-    spectateCycle: btn(5) ? 1 : btn(4) ? -1 : 0,
+    sprint: btn("sprint"),
+    jump: btn("jump"),
+    dive: btn("dive"),
+    slide: btn("slide"),
+    use: btn("use"),
+    quickChat: btn("quickChat"),
+    interact: btn("interact"),
+    spectateCycle: btn("spectateNext") ? 1 : btn("spectatePrev") ? -1 : 0,
   };
 }
 

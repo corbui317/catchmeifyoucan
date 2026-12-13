@@ -1,5 +1,7 @@
 /** The one versioned settings object, with defaults, clamping and browser storage. Pure: no DOM. */
 
+import { DEFAULT_BINDINGS, normalizeBindings, type Bindings } from "../input/bindings";
+
 export const SETTINGS_VERSION = 1;
 const KEY = "catchme.settings";
 const OLD_VOLUMES_KEY = "catchme.volumes";
@@ -15,11 +17,13 @@ export interface AudioSettings {
 export interface Settings {
   version: typeof SETTINGS_VERSION;
   audio: AudioSettings;
+  keybindings: Bindings;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   audio: { master: 1, music: 0.4, sfx: 0.8, footsteps: 1, heartbeat: 1, muteAll: false },
+  keybindings: DEFAULT_BINDINGS,
 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -44,6 +48,7 @@ export function normalizeSettings(raw: unknown): Settings {
       heartbeat: num(a.heartbeat, d.heartbeat),
       muteAll: bool(a.muteAll, d.muteAll),
     },
+    keybindings: normalizeBindings(isObj(raw) ? raw.keybindings : null),
   };
 }
 

@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS, type Hat, type PlayerState, type Vec3,
   hiddenBySmoke, smokeLanding,
 } from "@catchme/shared";
-import { GamepadSource, InputManager, KeyboardMouseSource } from "./input";
+import { GamepadSource, getBindings, getLastDevice, InputManager, KeyboardMouseSource, setBindings } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { mapBlockers } from "./camera/blockers";
 import { buildMapMeshes, CAMERA_FAR, disposeMapMeshes } from "./map-view";
@@ -25,7 +25,7 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
-import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
+import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, interactHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
 import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
 import { SmokeView, ThrowArc } from "./smoke-view";
@@ -59,11 +59,15 @@ renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 const savedSettings = loadSettings(localStorage);
 audio.setAudio(savedSettings.audio);
+setBindings(savedSettings.keybindings);
 // Esc and mouse-lock loss belong to the chat box and the dashboard first, then to settings.
 let dashboardOpen = () => false;
 const settingsMenu = mountSettingsMenu({
   settings: savedSettings,
-  onChange: (s) => audio.setAudio(s.audio),
+  onChange: (s) => {
+    audio.setAudio(s.audio);
+    setBindings(s.keybindings);
+  },
   busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
   gameSurface: renderer.domElement,
 });
@@ -156,13 +160,14 @@ async function main() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const $: any = getStateCallbacks(room as any);
   const myId = room.sessionId;
-  hud.textContent = controlsHint(false);
+  hud.textContent = controlsHint(false, getBindings(), getLastDevice());
   const lobbyPlayers = new Map<string, LobbyPlayer>();
   const refreshLobby = renderLobby(room, lobbyPlayers);
   const dash = setupDashboard(room);
   dashboardOpen = () => dash.open;
   settingsMenu.armLockLoss();
   const interactEl = document.getElementById("interact")!;
+  const dashClose = document.getElementById("dashclose")!;
   dash.onClose(() => dash.setOpen(false));
   addEventListener("keydown", (e) => e.code === "Escape" && dash.setOpen(false));
   let interactHeld = false;
@@ -260,6 +265,9 @@ async function main() {
 
   setInterval(() => {
     const frame = input.read();
+    // Read by the e2e tests to see which actions the current bindings trigger.
+    const jumpFlag = frame.jump ? "1" : "0";
+    if (document.documentElement.dataset.jump !== jumpFlag) document.documentElement.dataset.jump = jumpFlag;
     spectateButton = frame.spectateCycle;
     // Holding quick-chat opens the wheel: the move stick picks, releasing sends. No movement meanwhile.
     // At the dashboard F / Y opens it (Y would otherwise open the quick-chat wheel); open, it holds you still.
@@ -270,7 +278,8 @@ async function main() {
     if (settingsMenu.open) frame.interact = frame.quickChat = false;
     dash.setOpen(nextDashboardOpen(dash.open, pressed && !settingsMenu.open, near));
     interactEl.style.display = near && !dash.open ? "block" : "none";
-    interactEl.textContent = "Press F / Y: match settings";
+    interactEl.textContent = `Press ${interactHint(getBindings())}: match settings`;
+    dashClose.title = `Close (${interactHint(getBindings())})`;
     if (near) frame.quickChat = false;
     if (dash.open || settingsMenu.open) {
       frame.moveX = frame.moveZ = 0;
@@ -356,7 +365,7 @@ async function main() {
         pos.set(p.x, p.y, p.z);
         const cur = own.state;
         look = { dive: cur.dive, slide: cur.slide, climb: cur.climb, faceX: cur.faceX, faceZ: cur.faceZ };
-        if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement);
+        if (!watching) hud.textContent = controlsHint(document.pointerLockElement === renderer.domElement, getBindings(), getLastDevice());
         ownStamina = cur.stamina;
       } else {
         const s = r.buffer.sample(performance.now() - TUNING.interpolationDelayMs);

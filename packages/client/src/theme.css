@@ -186,7 +186,7 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
 
 /* ---- Settings menu ---- */
 #gear { position: fixed; top: 10px; right: 12px; width: 46px; height: 46px; padding: 0; font-size: 26px; line-height: 1; z-index: 5; }
-#settingsmenu { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 16px 22px; width: 420px; max-width: 92vw; z-index: 6; }
+#settingsmenu { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 16px 22px; width: 480px; max-width: 92vw; z-index: 6; }
 #settingsmenu h2 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; font-size: 24px; }
 #settingsmenu h2 button { padding: 0 10px; background: var(--danger); color: #fff; }
 #settingstabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
@@ -196,3 +196,12 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
 #settingsbody input[type=range] { flex: 1; }
 #settingsbody output { width: 44px; text-align: right; }
 #settingsbody .soon { color: #5a5470; }
+
+/* Keybindings tab */
+#keybindings { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; padding-right: 4px; }
+.kbrow { display: grid; grid-template-columns: 1.4fr 1fr 1fr 0.8fr; gap: 6px; align-items: center; font-weight: 600; font-size: 14px; }
+.kbhead { position: sticky; top: 0; background: var(--paper, #fff); font-size: 12px; opacity: 0.7; }
+.kbslot { padding: 2px 6px; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--paper-2); }
+.kbslot.capturing { background: var(--accent-2); }
+.kbfixed { opacity: 0.5; text-align: center; }
+#resetkeys { margin-top: 8px; padding: 4px 12px; }

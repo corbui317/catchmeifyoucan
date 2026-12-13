@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyDeadzone, gamepadToFrame, keyboardMouseToFrame, mergeFrames, MOUSE_SENSITIVITY } from "./mapping";
 import { EMPTY_FRAME } from "./types";
+import { bindKey, bindPad, DEFAULT_BINDINGS } from "./bindings";
 
 const keys = (...k: string[]) => ({ keys: new Set(k), mouseDX: 0, mouseDY: 0 });
 const pad = (axes: number[] = [0, 0, 0, 0], pressed: number[] = []) => ({
@@ -29,7 +30,7 @@ describe("keyboard and mouse", () => {
 describe("using an item", () => {
   it("uses the left mouse button on keyboard and mouse, and the right bumper on a gamepad", () => {
     expect(keyboardMouseToFrame(keys()).use).toBe(false);
-    expect(keyboardMouseToFrame({ ...keys(), useDown: true }).use).toBe(true);
+    expect(keyboardMouseToFrame(keys("Mouse0")).use).toBe(true);
     expect(gamepadToFrame(pad(), 0.016).use).toBe(false);
     expect(gamepadToFrame(pad([0, 0, 0, 0], [5]), 0.016).use).toBe(true);
     expect(mergeFrames([{ use: false }, { use: true }]).use).toBe(true);
@@ -53,6 +54,25 @@ describe("gamepad", () => {
   });
   it("tolerates a missing axis or button", () => {
     expect(gamepadToFrame({ axes: [], buttons: [] }, 0.016)).toEqual(EMPTY_FRAME);
+  });
+});
+
+describe("custom bindings", () => {
+  it("reads either slot of a rebound action and stops reading the old key", () => {
+    const b = bindKey(bindKey(DEFAULT_BINDINGS, "jump", 0, "KeyJ"), "jump", 1, "Mouse3");
+    expect(keyboardMouseToFrame(keys("KeyJ"), b).jump).toBe(true);
+    expect(keyboardMouseToFrame(keys("Mouse3"), b).jump).toBe(true);
+    expect(keyboardMouseToFrame(keys("Space"), b).jump).toBe(false);
+  });
+  it("moves with rebound movement keys, both slots", () => {
+    const b = bindKey(DEFAULT_BINDINGS, "forward", 0, "KeyI");
+    expect(keyboardMouseToFrame(keys("KeyI"), b).moveZ).toBe(-1);
+    expect(keyboardMouseToFrame(keys("ArrowUp"), b).moveZ).toBe(-1);
+  });
+  it("rebinds gamepad buttons", () => {
+    const b = bindPad(DEFAULT_BINDINGS, "jump", 2);
+    expect(gamepadToFrame(pad(undefined, [2]), 0.016, b).jump).toBe(true);
+    expect(gamepadToFrame(pad(undefined, [0]), 0.016, b).jump).toBe(false);
   });
 });
 

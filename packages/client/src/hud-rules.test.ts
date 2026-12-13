@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ITEM_LABELS, itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { bindKey, bindPad, DEFAULT_BINDINGS } from "./input/bindings";
+import { ITEM_LABELS, itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, interactHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -27,6 +28,13 @@ describe("hud rules", () => {
   it("asks to capture the mouse until it is captured", () => {
     expect(controlsHint(false)).toMatch(/Click to capture mouse/);
     expect(controlsHint(true)).not.toMatch(/Click/);
+  });
+  it("hints show the bound key, or the pad button when the last input was a pad", () => {
+    const b = bindKey(bindPad(DEFAULT_BINDINGS, "jump", 2), "jump", 0, "KeyJ");
+    expect(controlsHint(true, b)).toMatch(/J jump/);
+    expect(controlsHint(true, b, "pad")).toMatch(/X jump/);
+    expect(controlsHint(true, DEFAULT_BINDINGS)).toMatch(/W A S D move.*Space jump/);
+    expect(interactHint(bindKey(DEFAULT_BINDINGS, "interact", 0, "KeyG"))).toBe("G / Y");
   });
   it("projects runner bearing to the bar", () => {
     const o = { x: 0, z: 0 };
