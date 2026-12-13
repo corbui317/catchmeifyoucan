@@ -5,12 +5,24 @@ function watchErrors(page: Page, errors: string[]) {
   page.on("pageerror", (e) => errors.push(`${page.url()}: ${e.message}`));
 }
 
+/** Open the game and press a key to get past the welcome screen to the start menu. */
+async function open(page: Page, url = "/") {
+  await page.goto(url);
+  await enter(page);
+}
+
+/** Press a key on the welcome screen. */
+async function enter(page: Page) {
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
+}
+
 test("creates a room, joins it from a second page, and starts a round", async ({ browser }) => {
   const errors: string[] = [];
 
   const host = await (await browser.newContext()).newPage();
   watchErrors(host, errors);
-  await host.goto("/");
+  await open(host, "/");
   await expect(host.locator("#panel h2")).toHaveText("Catch me if you can");
   await host.fill("#nick", "Host");
   await host.click("#host");
@@ -20,7 +32,7 @@ test("creates a room, joins it from a second page, and starts a round", async ({
 
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
-  await guest.goto("/");
+  await open(guest, "/");
   await guest.fill("#nick", "Guest");
   await guest.fill("#code", code.toLowerCase()); // typed by hand, any case
   await guest.click("#join");
@@ -52,7 +64,7 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   const errors: string[] = [];
   const host = await (await browser.newContext()).newPage();
   watchErrors(host, errors);
-  await host.goto("/");
+  await open(host, "/");
   await host.fill("#nick", "Host");
   await host.click("#host");
   await expect(host.locator("#count")).toHaveText("1");
@@ -66,6 +78,8 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
   await guest.goto(host.url());
+  await expect(guest.locator("#welcome")).toBeVisible(); // an invite link shows the welcome screen first
+  await enter(guest);
   await expect(guest.locator("#code")).toHaveValue(host.url().split("#room=")[1]!); // invite link prefills the code
   await guest.fill("#nick", "Guest");
   await guest.click("#join");
@@ -83,11 +97,12 @@ test("the menu remembers the profile and reports an unknown code", async ({ brow
   const errors: string[] = [];
   const page = await (await browser.newContext()).newPage();
   watchErrors(page, errors);
-  await page.goto("/");
+  await open(page, "/");
   await page.fill("#nick", "Remembered");
   await page.selectOption("#hat", "crown");
   // Remembered as soon as it is edited, before Host or Join is pressed.
   await page.reload();
+  await enter(page);
   await expect(page.locator("#nick")).toHaveValue("Remembered");
   await expect(page.locator("#hat")).toHaveValue("crown");
   await page.fill("#code", "ZZZZZZ");
@@ -98,6 +113,7 @@ test("the menu remembers the profile and reports an unknown code", async ({ brow
   await expect(page.locator("#error")).toContainText("isn't a room code");
 
   await page.reload();
+  await enter(page);
   await expect(page.locator("#nick")).toHaveValue("Remembered");
   await expect(page.locator("#hat")).toHaveValue("crown");
   expect(errors).toEqual([]);
@@ -107,7 +123,7 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   const errors: string[] = [];
   const host = await (await browser.newContext()).newPage();
   watchErrors(host, errors);
-  await host.goto("/?from=test");
+  await open(host, "/?from=test");
   await host.fill("#nick", "Host");
   await host.click("#host");
   await expect(host).toHaveURL(/\?from=test#room=[A-HJKMNP-Z]{6}$/);
@@ -115,7 +131,7 @@ test("Leave room returns to the start menu, hands host on, and the player can re
 
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
-  await guest.goto("/");
+  await open(guest, "/");
   await guest.fill("#nick", "Guest");
   await guest.fill("#code", code);
   await guest.click("#join");
@@ -134,5 +150,36 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   await host.fill("#code", code);
   await host.click("#join");
   await expect(host.locator("#count")).toHaveText("2");
+  expect(errors).toEqual([]);
+});
+
+test("the welcome screen shows first, any key enters, and Leave room skips it", async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await page.goto("/");
+  await expect(page.locator("#welcome")).toContainText("Press any button");
+  await expect(page.locator("#welcome")).toContainText("Catch Me If You Can");
+  await expect(page.locator("#panel")).toBeHidden();
+  await page.keyboard.press("KeyQ");
+  await expect(page.locator("#panel #host")).toBeVisible();
+  await expect(page.locator("#welcome")).toHaveCount(0);
+
+  // Reloading shows the welcome screen again; an invite link keeps the code in the join box.
+  await page.goto("/#room=ABCDEF");
+  await page.reload(); // a hash-only goto does not load the page again
+  await expect(page.locator("#welcome")).toBeVisible();
+  await page.mouse.click(100, 100); // a click enters too, without locking the pointer
+  await expect(page.locator("#panel")).toBeVisible();
+  expect(await page.evaluate(() => document.pointerLockElement === null)).toBe(true);
+  await expect(page.locator("#code")).toHaveValue("ABCDEF");
+
+  // Leave room goes straight to the start menu.
+  await page.fill("#nick", "Leaver");
+  await page.click("#host");
+  await expect(page.locator("#lobby #leave")).toBeVisible();
+  await page.click("#leave");
+  await expect(page.locator("#panel #host")).toBeVisible();
+  await expect(page.locator("#welcome")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

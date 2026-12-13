@@ -1,4 +1,5 @@
 import { Client, type Room } from "colyseus.js";
+import { skipWelcomeNextLoad } from "./welcome-rules";
 import {
   HATS,
   MAX_PLAYERS,
@@ -167,6 +168,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   // tearing it down by hand. The server hands host to the next player when the socket closes.
   lobby.querySelector("#leave")!.addEventListener("click", async () => {
     history.replaceState(null, "", location.pathname + location.search);
+    skipWelcomeNextLoad(sessionStorage); // the reload goes straight to the start menu
     try {
       await room.leave();
     } finally {
