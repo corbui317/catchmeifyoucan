@@ -8,6 +8,7 @@ const SLIDERS: { key: Exclude<keyof AudioSettings, "muteAll">; label: string }[]
   { key: "footsteps", label: "Footsteps" },
   { key: "heartbeat", label: "Heartbeat" },
 ];
+/** Start / Options on a standard-mapping gamepad. */
 const GAMEPAD_START = 9;
 
 export interface SettingsMenuOptions {
@@ -122,7 +123,7 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
   setInterval(() => {
     const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
     const down = pad?.buttons[GAMEPAD_START]?.pressed === true;
-    if (down && !startHeld) toggle();
+    if (down && !startHeld && (open || !opts.busy())) toggle();
     startHeld = down;
   }, 50);
 

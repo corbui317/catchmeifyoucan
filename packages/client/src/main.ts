@@ -57,11 +57,12 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
-audio.setAudio(loadSettings(localStorage).audio);
+const savedSettings = loadSettings(localStorage);
+audio.setAudio(savedSettings.audio);
 // Esc and mouse-lock loss belong to the chat box and the dashboard first, then to settings.
 let dashboardOpen = () => false;
 const settingsMenu = mountSettingsMenu({
-  settings: loadSettings(localStorage),
+  settings: savedSettings,
   onChange: (s) => audio.setAudio(s.audio),
   busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
   gameSurface: renderer.domElement,
@@ -266,13 +267,15 @@ async function main() {
     const near = nearDashboard(phaseNow, players.get(myId)?.last ?? undefined);
     const pressed = frame.interact && !interactHeld;
     interactHeld = frame.interact;
-    dash.setOpen(nextDashboardOpen(dash.open, pressed, near));
+    if (settingsMenu.open) frame.interact = frame.quickChat = false;
+    dash.setOpen(nextDashboardOpen(dash.open, pressed && !settingsMenu.open, near));
     interactEl.style.display = near && !dash.open ? "block" : "none";
     interactEl.textContent = "Press F / Y: match settings";
     if (near) frame.quickChat = false;
     if (dash.open || settingsMenu.open) {
       frame.moveX = frame.moveZ = 0;
       frame.lookDX = frame.lookDY = 0;
+      frame.spectateCycle = 0;
       frame.jump = frame.dive = frame.slide = frame.sprint = frame.use = false;
     }
     if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
