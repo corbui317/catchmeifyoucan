@@ -11,6 +11,13 @@ const SLIDERS: { key: Exclude<keyof AudioSettings, "muteAll">; label: string }[]
 /** Start / Options on a standard-mapping gamepad. */
 const GAMEPAD_START = 9;
 
+/** What the Room tab shows; set once the player is in a room. */
+export interface RoomInfo {
+  code: string;
+  inviteLink: string;
+  leave(): Promise<void>;
+}
+
 export interface SettingsMenuOptions {
   settings: Settings;
   /** Called after every change, with the new settings (already saved). */
@@ -29,6 +36,8 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
   let settings = opts.settings;
   let open = false;
   let lockArmed = false;
+  let room: RoomInfo | null = null;
+  let currentTab = "Audio";
 
   const gear = document.createElement("button");
   gear.id = "gear";
@@ -97,7 +106,36 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
     body.append(p);
   };
 
+  const showRoomTab = (info: RoomInfo) => {
+    const code = document.createElement("div");
+    code.id = "invite";
+    code.append("Room code ");
+    const b = document.createElement("b");
+    b.id = "roomcode";
+    b.textContent = info.code;
+    code.append(b);
+    const copy = document.createElement("button");
+    copy.id = "copy";
+    copy.className = "toon-button";
+    copy.textContent = "Copy invite link";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(info.inviteLink);
+        copy.textContent = "Copied!";
+      } catch {
+        prompt("Copy this link", info.inviteLink);
+      }
+    });
+    const leave = document.createElement("button");
+    leave.id = "leave";
+    leave.className = "toon-button";
+    leave.textContent = "Leave room";
+    leave.addEventListener("click", () => void info.leave());
+    body.append(code, copy, leave);
+  };
+
   const showTab = (tab: string) => {
+    currentTab = tab;
     tabButtons.forEach((b) => b.classList.toggle("sel", b.dataset.tab === tab));
     body.replaceChildren();
     const c = settings.controls;
@@ -127,6 +165,10 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
     if (tab === "Interface") {
       checkbox("Hide chat", "interface.hideChat", ui.hideChat, (x) => setInterface({ hideChat: x }));
       slider("Threat glow strength", "interface.glowStrength", ui.glowStrength, RANGES.glowStrength, pct, (x) => setInterface({ glowStrength: x }));
+      return;
+    }
+    if (tab === "Room") {
+      if (room) showRoomTab(room);
       return;
     }
     if (tab !== "Audio") {
@@ -165,6 +207,9 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
     body.append(mute);
   };
   tabButtons.forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
+  // The Room tab only exists while in a room.
+  const roomTabButton = tabButtons.find((b) => b.dataset.tab === "Room")!;
+  roomTabButton.hidden = true;
   showTab("Audio");
 
   const setOpen = (on: boolean) => {
@@ -204,6 +249,12 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
       return open;
     },
     /** Call once in a room: from now on losing the mouse lock opens the menu. */
+    /** Show the Room tab (code, invite link, Leave room) for this room. */
+    setRoom(info: RoomInfo) {
+      room = info;
+      roomTabButton.hidden = false;
+      if (currentTab === "Room") showTab("Room");
+    },
     armLockLoss() {
       lockArmed = true;
     },
