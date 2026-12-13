@@ -25,3 +25,37 @@ test("settings: open from the start menu, change a slider, keep it after reload"
 
   expect(errors).toEqual([]);
 });
+
+test("settings: FOV, quality and interface options apply and survive a reload", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.keyboard.press("Space"); // past the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
+  await page.click("#gear");
+  await page.click('#settingsmenu [data-tab="Video"]');
+  await page.locator('[data-setting="video.fov"]').fill("90");
+  await page.locator('[data-setting="video.quality"]').selectOption("low");
+  await page.locator('[data-setting="video.showFps"]').check();
+  await expect(page.locator("#fps")).toBeVisible();
+  await page.click('#settingsmenu [data-tab="Interface"]');
+  await page.locator('[data-setting="interface.hideChat"]').check();
+  await expect(page.locator("#chat")).toBeHidden();
+  await page.click('#settingsmenu [data-tab="Controls"]');
+  await page.locator('[data-setting="controls.invertY"]').check();
+
+  await page.reload();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
+  await page.click("#gear");
+  await page.click('#settingsmenu [data-tab="Video"]');
+  await expect(page.locator('[data-setting="video.fov"]')).toHaveValue("90");
+  await expect(page.locator('[data-setting="video.quality"]')).toHaveValue("low");
+  await expect(page.locator('[data-setting="video.showFps"]')).toBeChecked();
+  await expect(page.locator("#fps")).toBeVisible();
+  await page.click('#settingsmenu [data-tab="Interface"]');
+  await expect(page.locator('[data-setting="interface.hideChat"]')).toBeChecked();
+  await page.click('#settingsmenu [data-tab="Controls"]');
+  await expect(page.locator('[data-setting="controls.invertY"]')).toBeChecked();
+  expect(errors).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fadeToward, glowAnchor, GLOW_RANGE, showThreatGlow, threatGlow } from "./threat-glow";
+import { fadeToward, glowAnchor, glowOpacity, GLOW_RANGE, showThreatGlow, threatGlow } from "./threat-glow";
 
 const origin = { x: 0, z: 0 };
 
@@ -58,5 +58,15 @@ describe("fade", () => {
     expect(a).toBeGreaterThan(0);
     expect(a).toBeLessThan(1);
     expect(fadeToward(a, 1, 0.016)).toBeGreaterThan(a);
+  });
+});
+
+describe("glowOpacity", () => {
+  it("scales with strength, clamps to 0..1 and goes fully off at zero strength", () => {
+    expect(glowOpacity(0.5, 1)).toBe(0.5);
+    expect(glowOpacity(0.5, 0.5)).toBe(0.25);
+    expect(glowOpacity(0.8, 2)).toBe(1);
+    expect(glowOpacity(0.9, 0)).toBe(0);
+    expect(glowOpacity(0.005, 1)).toBe(0);
   });
 });
