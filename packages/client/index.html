@@ -4,57 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Catch Me If You Can</title>
-    <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
-      #hud { position: fixed; top: 8px; left: 8px; color: #fff; font: 14px monospace; pointer-events: none; }
-      #panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fffe; padding: 20px; border-radius: 8px; font: 15px sans-serif; min-width: 280px; display: none; }
-      #panel h2 { margin: 0 0 12px; }
-      #panel label { display: block; margin: 8px 0; }
-      #panel input[type=text], #panel input[type=number], #panel select { width: 100%; box-sizing: border-box; padding: 4px; }
-      #panel button { margin: 8px 8px 0 0; padding: 6px 12px; }
-      #colors span { display: inline-block; width: 24px; height: 24px; margin: 2px; border: 3px solid transparent; border-radius: 50%; cursor: pointer; }
-      #colors span.sel { border-color: #000; }
-      #error { color: #b00020; margin-top: 8px; }
-      #banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff; font: bold 28px sans-serif; text-shadow: 0 2px 6px #000; pointer-events: none; text-align: center; }
-      #countdown { position: fixed; top: 38%; left: 0; right: 0; text-align: center; color: #fff; font: bold 120px sans-serif; text-shadow: 0 4px 12px #000; pointer-events: none; }
-      #result { position: fixed; top: 30%; left: 0; right: 0; text-align: center; color: #fff; font: bold 56px sans-serif; text-shadow: 0 4px 12px #000; pointer-events: none; }
-      #dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
-      #compass { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); width: 480px; height: 44px; display: none; pointer-events: none; }
-      #threat { position: fixed; inset: 0; opacity: 0; pointer-events: none; }
-      #stamina { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#4cd964 var(--p, 100%), #e5352b 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
-      #powerup { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#ffd23f var(--p, 100%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
-      #powericon { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: none; pointer-events: none; text-align: center; line-height: 44px; font: bold 13px sans-serif; color: #fff; text-shadow: 0 1px 3px #000; }
-      #itemslot { position: fixed; right: 16px; bottom: 16px; width: 64px; height: 64px; box-sizing: border-box; border: 4px solid #fff; border-radius: 14px; background: #0007; display: none; pointer-events: none; text-align: center; line-height: 56px; font-size: 30px; text-shadow: 0 2px 4px #000; }
-      #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; pointer-events: none; }
-      #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 3px #000; }
-      #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
-      #crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
-      #padrings { position: fixed; inset: 0; pointer-events: none; }
-      .padring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; display: none; background: conic-gradient(#ffd23f var(--p, 0%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
-      #lobby { position: fixed; top: 8px; right: 8px; background: #fffd; padding: 10px; border-radius: 8px; font: 14px sans-serif; min-width: 200px; display: none; }
-      #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
-      #lobby li { margin: 3px 0; }
-      #lobby .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-      #dashboard { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #fffe; padding: 16px 20px; border-radius: 8px; font: 15px sans-serif; width: 340px; display: none; }
-      #dashboard h2 { margin: 0 0 8px; display: flex; justify-content: space-between; }
-      #dashboard h3 { margin: 12px 0 4px; font-size: 15px; }
-      #dashboard label { display: block; margin: 6px 0; }
-      #dashboard input[type=range] { width: 130px; vertical-align: middle; }
-      #dashboard output { display: inline-block; width: 44px; text-align: right; }
-      #dashnote { font-size: 13px; color: #444; }
-      #interact { position: fixed; bottom: 22%; left: 50%; transform: translateX(-50%); color: #fff; font: bold 20px sans-serif; text-shadow: 0 2px 6px #000; pointer-events: none; display: none; }
-      #chatlog .sys { color: #ffe9a8; }
-      #volume { position: fixed; bottom: 8px; left: 8px; background: #fffd; padding: 6px 10px; border-radius: 8px; font: 13px sans-serif; }
-      #volume label { display: block; }
-      #chat { position: fixed; left: 8px; bottom: 8px; width: 340px; font: 14px sans-serif; color: #fff; }
-      #chatlog { max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-shadow: 0 1px 3px #000; pointer-events: none; }
-      #chatlog div { margin: 2px 0; word-break: break-word; }
-      #chatlog .spec { opacity: 0.75; font-style: italic; }
-      #chatinput { display: none; width: 100%; box-sizing: border-box; padding: 6px; margin-top: 4px; }
-      #wheel { position: fixed; top: 50%; left: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%; background: #000a; display: none; pointer-events: none; }
-      #wheel span { position: absolute; transform: translate(-50%, -50%); color: #fff; font: 14px sans-serif; padding: 4px 8px; border-radius: 12px; white-space: nowrap; }
-      #wheel span.sel { background: #ffe119; color: #000; }
-    </style>
   </head>
   <body>
     <div id="hud">connecting…</div>

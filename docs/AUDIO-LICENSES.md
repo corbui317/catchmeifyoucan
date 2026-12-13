@@ -11,3 +11,7 @@ music are shipped, so there is nothing external to attribute.
 
 If a recorded asset is ever added, add a row here with its author, source URL
 and license (CC0 / CC-BY / etc.) in the same PR.
+
+## Fonts
+
+- **Fredoka** (variable, latin subset), bundled at `packages/client/src/fonts/fredoka-latin-wght-normal.woff2` via the `@fontsource-variable/fredoka` 5.3.1 package. Copyright 2016 The Fredoka Project Authors, SIL Open Font License 1.1; full text in `packages/client/src/fonts/Fredoka-OFL.txt`. Served by the game itself, not Google.

@@ -1,0 +1,187 @@
+/* Shared cartoony theme: thick dark outline, big rounded corners, chunky offset shadow, bright fill.
+   Later screens reuse the tokens and the .toon-* classes below. */
+@font-face {
+  font-family: "Fredoka";
+  src: url("./fonts/fredoka-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  --font: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --ink: #1d1b2e;
+  --paper: #fff8e7;
+  --paper-2: #ffe9a8;
+  --accent: #ffd23f;
+  --accent-2: #4cc9f0;
+  --danger: #e5352b;
+  --outline: 4px;
+  --radius: 22px;
+  --radius-sm: 14px;
+  --shadow: 6px 6px 0 var(--ink);
+  --shadow-sm: 3px 3px 0 var(--ink);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: var(--font); }
+
+/* ---- Menu boxes ---- */
+.toon-box, #panel, #lobby, #dashboard {
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--outline) solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font: 500 16px var(--font);
+}
+.toon-box h2, #panel h2, #dashboard h2 { font-weight: 700; letter-spacing: 0.3px; }
+
+/* ---- Controls ---- */
+.toon-input, #panel input[type=text], #panel input[type=number], #panel select, #dashboard input[type=number], #dashboard select, #chatinput {
+  font: 500 16px var(--font);
+  color: var(--ink);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  outline: none;
+  box-sizing: border-box;
+  transition: transform 0.15s var(--spring), box-shadow 0.15s;
+}
+.toon-input:focus, #panel input:focus, #panel select:focus, #dashboard input:focus, #dashboard select:focus, #chatinput:focus {
+  box-shadow: 0 0 0 3px var(--accent-2);
+}
+#panel select:hover, #dashboard select:hover { transform: scale(1.03); }
+
+.toon-button, #panel button, #lobby button, #dashboard button {
+  font: 700 16px var(--font);
+  color: var(--ink);
+  background: var(--accent);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  padding: 6px 16px;
+  cursor: pointer;
+  transition: transform 0.18s var(--spring), box-shadow 0.18s;
+}
+.toon-button:hover, #panel button:hover, #lobby button:hover, #dashboard button:hover {
+  transform: scale(1.08) rotate(-1.5deg);
+  animation: toon-bounce 0.45s var(--spring);
+}
+.toon-button:active, #panel button:active, #lobby button:active, #dashboard button:active {
+  transform: scale(0.92, 0.86) translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+  animation: none;
+}
+.toon-button:disabled, #panel button:disabled, #lobby button:disabled, #dashboard button:disabled {
+  background: #cfc9b8; cursor: not-allowed; transform: none; animation: none;
+}
+#panel button { margin: 8px 8px 0 0; }
+#lobby button { margin: 4px 6px 0 0; }
+
+input[type=checkbox] {
+  appearance: none; -webkit-appearance: none;
+  width: 22px; height: 22px; margin: 0 6px 0 0; vertical-align: middle;
+  background: #fff; border: 3px solid var(--ink); border-radius: 8px;
+  cursor: pointer; position: relative;
+  transition: transform 0.18s var(--spring), background 0.15s;
+}
+input[type=checkbox]:hover { transform: scale(1.15) rotate(-4deg); }
+input[type=checkbox]:active { transform: scale(0.85, 0.75); }
+input[type=checkbox]:checked { background: var(--accent); }
+input[type=checkbox]:checked::after {
+  content: ""; position: absolute; left: 5px; top: 0; width: 5px; height: 11px;
+  border: solid var(--ink); border-width: 0 3px 3px 0; transform: rotate(40deg);
+}
+
+input[type=range] { appearance: none; -webkit-appearance: none; background: transparent; height: 26px; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 12px; background: #fff; border: 3px solid var(--ink); border-radius: 99px; }
+input[type=range]::-moz-range-track { height: 8px; background: #fff; border: 3px solid var(--ink); border-radius: 99px; }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%;
+  background: var(--accent); border: 3px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+  transition: transform 0.18s var(--spring);
+}
+input[type=range]::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+}
+input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
+
+/* ---- Animations ---- */
+@keyframes toon-bounce {
+  0% { transform: scale(1); } 40% { transform: scale(1.14) rotate(-2deg); } 100% { transform: scale(1.08) rotate(-1.5deg); }
+}
+@keyframes toon-wobble {
+  0%, 100% { transform: rotate(0) scale(1); }
+  20% { transform: rotate(-14deg) scale(1.25); }
+  40% { transform: rotate(11deg) scale(1.15); }
+  60% { transform: rotate(-7deg) scale(1.1); }
+  80% { transform: rotate(4deg) scale(1.03); }
+}
+.wobble { animation: toon-wobble 0.5s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- Start menu ---- */
+#panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 22px 26px; min-width: 300px; display: none; }
+#panel h2 { margin: 0 0 12px; font-size: 28px; }
+#panel label { display: block; margin: 10px 0; font-weight: 600; }
+#panel input[type=text], #panel input[type=number], #panel select { width: 100%; margin-top: 4px; }
+#colors span { display: inline-block; width: 26px; height: 26px; margin: 3px; border: 3px solid var(--ink); border-radius: 50%; cursor: pointer; box-sizing: border-box; transition: transform 0.18s var(--spring); }
+#colors span:hover { transform: scale(1.25); }
+#colors span.sel { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); transform: scale(1.1); }
+#error { color: var(--danger); margin-top: 8px; font-weight: 600; }
+
+/* ---- Lobby / scoreboard ---- */
+#lobby { position: fixed; top: 10px; right: 12px; padding: 12px 16px; min-width: 220px; display: none; }
+#lobby ul { list-style: none; padding: 0; margin: 6px 0; }
+#lobby li { margin: 4px 0; }
+#lobby .dot { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; margin-right: 6px; vertical-align: -2px; box-sizing: border-box; }
+#hint { color: var(--danger); font-weight: 600; }
+
+/* ---- Dashboard ---- */
+#dashboard { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 16px 22px; width: 360px; display: none; }
+#dashboard h2 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; font-size: 22px; }
+#dashboard h3 { margin: 12px 0 4px; font-size: 16px; }
+#dashboard label { display: block; margin: 6px 0; }
+#dashboard input[type=range] { width: 130px; vertical-align: middle; }
+#dashboard output { display: inline-block; width: 44px; text-align: right; }
+#dashboard button { padding: 0 10px; background: var(--danger); color: #fff; }
+#dashnote { font-size: 14px; color: #5a5470; }
+
+/* ---- Chat ---- */
+#chat { position: fixed; left: 8px; bottom: 8px; width: 340px; font: 500 15px var(--font); color: #fff; }
+#chatlog { max-height: 180px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); pointer-events: none; }
+#chatlog div { margin: 2px 0; word-break: break-word; }
+#chatlog .sys { color: var(--paper-2); }
+#chatlog .spec { opacity: 0.75; font-style: italic; }
+#chatinput { display: none; width: 100%; margin-top: 4px; }
+#volume { position: fixed; bottom: 8px; left: 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); padding: 6px 12px; font: 500 14px var(--font); }
+#volume label { display: block; }
+
+/* ---- HUD text ---- */
+#hud { position: fixed; top: 8px; left: 8px; color: #fff; font: 600 14px var(--font); text-shadow: 0 2px 0 var(--ink); pointer-events: none; }
+#banner { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); color: #fff; font: 700 30px var(--font); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); pointer-events: none; text-align: center; }
+#countdown { position: fixed; top: 38%; left: 0; right: 0; text-align: center; color: var(--accent); font: 700 130px var(--font); -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink); pointer-events: none; }
+#result { position: fixed; top: 30%; left: 0; right: 0; text-align: center; color: #fff; font: 700 60px var(--font); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink); pointer-events: none; }
+#interact { position: fixed; bottom: 22%; left: 50%; transform: translateX(-50%); color: #fff; font: 700 22px var(--font); -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); pointer-events: none; display: none; }
+#powericon { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: none; pointer-events: none; text-align: center; line-height: 44px; font: 700 13px var(--font); color: #fff; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); }
+#itemslot { position: fixed; right: 16px; bottom: 16px; width: 64px; height: 64px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: var(--shadow-sm); display: none; pointer-events: none; text-align: center; line-height: 56px; font: 700 30px var(--font); }
+#wheel { position: fixed; top: 50%; left: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; border-radius: 50%; background: #1d1b2ecc; border: 4px solid var(--ink); display: none; pointer-events: none; }
+#wheel span { position: absolute; transform: translate(-50%, -50%); color: #fff; font: 600 15px var(--font); padding: 4px 10px; border-radius: 14px; white-space: nowrap; }
+#wheel span.sel { background: var(--accent); color: var(--ink); border: 3px solid var(--ink); }
+
+/* ---- Overlays (positioning only) ---- */
+#dim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+#compass { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); width: 480px; height: 44px; display: none; pointer-events: none; }
+#threat { position: fixed; inset: 0; opacity: 0; pointer-events: none; }
+#stamina { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#4cd964 var(--p, 100%), #e5352b 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
+#powerup { position: fixed; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: none; pointer-events: none; background: conic-gradient(#ffd23f var(--p, 100%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 14px, #000 15px); mask: radial-gradient(circle, transparent 14px, #000 15px); }
+#crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; display: none; pointer-events: none; }
+#crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 3px #000; }
+#crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+#crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
+#padrings { position: fixed; inset: 0; pointer-events: none; }
+.padring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; display: none; background: conic-gradient(#ffd23f var(--p, 0%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
