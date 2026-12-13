@@ -11,6 +11,8 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     baseURL: `http://localhost:${CLIENT_PORT}`,
     trace: "off",
+    // The start-menu flyover stands still with reduced motion, which keeps software-rendered CI fast.
+    reducedMotion: "reduce",
     // Headless Chromium has no GPU; software WebGL lets three.js start.
     launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
   },

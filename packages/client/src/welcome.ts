@@ -89,16 +89,18 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
     document.body.appendChild(overlay);
   }
 
-  const enter = () => {
+  const enter = (e?: Event) => {
     if (enteredAt >= 0 || !show) return;
     enteredAt = performance.now() / 1000;
     removeEventListener("keydown", enter);
     removeEventListener("pointerdown", enter);
     removeEventListener("touchstart", enter);
     // The click that enters must not also lock the pointer to the canvas (that would trap the menu cursor).
-    const swallow = (e: Event) => e.stopPropagation();
-    addEventListener("click", swallow, { capture: true });
-    setTimeout(() => removeEventListener("click", swallow, { capture: true }), 600);
+    if (e?.type === "pointerdown" || e?.type === "touchstart") {
+      const swallow = (c: Event) => c.stopPropagation();
+      addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => removeEventListener("click", swallow, { capture: true }), 600);
+    }
     audio.unlock();
     audio.pop();
     overlay?.classList.add("leaving");
@@ -121,13 +123,14 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
   renderer.setAnimationLoop((now) => {
     // At most 30 fps, and never more than a quarter of the time spent drawing: a slow flyover doesn't need
     // more, and the start menu must stay responsive on weak machines (and software rendering in tests).
-    if (now - lastDraw < Math.max(30, drawCost * 3)) return;
+    // With reduced motion nothing moves, so it redraws only now and then.
+    if (now - lastDraw < (noMotion ? 400 : Math.max(30, drawCost * 3))) return;
     lastDraw = now;
     const drawStart = performance.now();
     const t = now / 1000;
     if (show && enteredAt < 0 && padPressed()) enter();
     // Slow orbit inside the stadium, looking a little ahead along the circle.
-    const a = t * 0.08;
+    const a = noMotion ? 0 : t * 0.08;
     camera.position.set(Math.cos(a) * 11, 6.5, Math.sin(a) * 11);
     look.set(Math.cos(a + 0.7) * 16, 3.5, Math.sin(a + 0.7) * 16);
     camera.lookAt(look);

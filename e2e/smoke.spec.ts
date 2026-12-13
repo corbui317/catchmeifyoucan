@@ -153,6 +153,10 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   expect(errors).toEqual([]);
 });
 
+// This one runs with the full motion (flyover, bobbing letters, bounce out).
+test.describe("with motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
 test("the welcome screen shows first, any key enters, and Leave room skips it", async ({ browser }) => {
   const errors: string[] = [];
   const page = await (await browser.newContext()).newPage();
@@ -175,6 +179,8 @@ test("the welcome screen shows first, any key enters, and Leave room skips it", 
   await expect(page.locator("#code")).toHaveValue("ABCDEF");
 
   expect(errors).toEqual([]);
+});
+
 });
 
 test("Leave room skips the welcome screen", async ({ browser }) => {
