@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_VOLUMES, HEARTBEAT_FAST_INTERVAL, HEARTBEAT_SLOW_INTERVAL, STRIDE, StepTracker,
-  heartbeatInterval, loadVolumes, positionalGain, saveVolumes,
+  HEARTBEAT_FAST_INTERVAL, HEARTBEAT_SLOW_INTERVAL, STRIDE, StepTracker,
+  heartbeatInterval, positionalGain,
 } from "./mix";
-
-const memStore = () => {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-};
 
 describe("positional gain", () => {
   it("is full up close, silent far away, and fades monotonically", () => {
@@ -40,16 +35,5 @@ describe("step tracker", () => {
     const air = new StepTracker();
     air.update({ x: 0, y: 0, z: 0 }, true);
     expect(air.update({ x: 10, y: 3, z: 0 }, false)).toBe(false);
-  });
-});
-
-describe("volumes", () => {
-  it("persist across reloads and fall back to defaults when missing or corrupt", () => {
-    const s = memStore();
-    expect(loadVolumes(s)).toEqual(DEFAULT_VOLUMES);
-    saveVolumes(s, { music: 0.1, sfx: 0.9 });
-    expect(loadVolumes(s)).toEqual({ music: 0.1, sfx: 0.9 });
-    s.setItem("catchme.volumes", "not json");
-    expect(loadVolumes(s)).toEqual(DEFAULT_VOLUMES);
   });
 });

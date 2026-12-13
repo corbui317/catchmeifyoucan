@@ -135,7 +135,7 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
 #error { color: var(--danger); margin-top: 8px; font-weight: 600; }
 
 /* ---- Lobby / scoreboard ---- */
-#lobby { position: fixed; top: 10px; right: 12px; padding: 12px 16px; min-width: 220px; display: none; }
+#lobby { position: fixed; top: 64px; right: 12px; padding: 12px 16px; min-width: 220px; display: none; }
 #lobby ul { list-style: none; padding: 0; margin: 6px 0; }
 #lobby li { margin: 4px 0; }
 #lobby .dot { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; margin-right: 6px; vertical-align: -2px; box-sizing: border-box; }
@@ -158,8 +158,6 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
 #chatlog .sys { color: var(--paper-2); }
 #chatlog .spec { opacity: 0.75; font-style: italic; }
 #chatinput { display: none; width: 100%; margin-top: 4px; }
-#volume { position: fixed; bottom: 8px; left: 8px; background: var(--paper); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); padding: 6px 12px; font: 500 14px var(--font); }
-#volume label { display: block; }
 
 /* ---- HUD text ---- */
 #hud { position: fixed; top: 8px; left: 8px; color: #fff; font: 600 14px var(--font); text-shadow: 0 2px 0 var(--ink); pointer-events: none; }
@@ -185,3 +183,16 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
 #crosshair::after { left: 0; top: 10px; width: 22px; height: 2px; }
 #padrings { position: fixed; inset: 0; pointer-events: none; }
 .padring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; display: none; background: conic-gradient(#ffd23f var(--p, 0%), #3a3a4a 0); -webkit-mask: radial-gradient(circle, transparent 11px, #000 12px); mask: radial-gradient(circle, transparent 11px, #000 12px); }
+
+/* ---- Settings menu ---- */
+#gear { position: fixed; top: 10px; right: 12px; width: 46px; height: 46px; padding: 0; font-size: 26px; line-height: 1; z-index: 5; }
+#settingsmenu { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 16px 22px; width: 420px; max-width: 92vw; z-index: 6; }
+#settingsmenu h2 { margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; font-size: 24px; }
+#settingsmenu h2 button { padding: 0 10px; background: var(--danger); color: #fff; }
+#settingstabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#settingstabs button { padding: 2px 10px; font-size: 14px; background: var(--paper-2); }
+#settingstabs button.sel { background: var(--accent-2); }
+#settingsbody label { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-weight: 600; }
+#settingsbody input[type=range] { flex: 1; }
+#settingsbody output { width: 44px; text-align: right; }
+#settingsbody .soon { color: #5a5470; }

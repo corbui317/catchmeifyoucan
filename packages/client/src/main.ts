@@ -14,7 +14,8 @@ import { buildScenery } from "./scenery";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
-import { mountVolumePanel } from "./audio/volume-panel";
+import { loadSettings } from "./settings/settings";
+import { mountSettingsMenu } from "./settings/settings-menu";
 import { DustView } from "./dust-view";
 import { shouldEmitDust } from "./dust";
 import { createCharacter, installGltfCharacter, type CharacterVisual } from "./character-provider";
@@ -49,7 +50,6 @@ const crosshairEl = document.getElementById("crosshair")!;
 // Browsers only allow audio after a user gesture.
 const audio = new AudioEngine();
 const audioDirector = new AudioDirector(audio);
-mountVolumePanel(audio);
 for (const ev of ["pointerdown", "keydown", "gamepadconnected"]) addEventListener(ev, () => audio.unlock());
 
 // --- scene ---
@@ -57,6 +57,15 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
+audio.setAudio(loadSettings(localStorage).audio);
+// Esc and mouse-lock loss belong to the chat box and the dashboard first, then to settings.
+let dashboardOpen = () => false;
+const settingsMenu = mountSettingsMenu({
+  settings: loadSettings(localStorage),
+  onChange: (s) => audio.setAudio(s.audio),
+  busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
+  gameSurface: renderer.domElement,
+});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -150,6 +159,8 @@ async function main() {
   const lobbyPlayers = new Map<string, LobbyPlayer>();
   const refreshLobby = renderLobby(room, lobbyPlayers);
   const dash = setupDashboard(room);
+  dashboardOpen = () => dash.open;
+  settingsMenu.armLockLoss();
   const interactEl = document.getElementById("interact")!;
   dash.onClose(() => dash.setOpen(false));
   addEventListener("keydown", (e) => e.code === "Escape" && dash.setOpen(false));
@@ -259,9 +270,10 @@ async function main() {
     interactEl.style.display = near && !dash.open ? "block" : "none";
     interactEl.textContent = "Press F / Y: match settings";
     if (near) frame.quickChat = false;
-    if (dash.open) {
+    if (dash.open || settingsMenu.open) {
       frame.moveX = frame.moveZ = 0;
-      frame.jump = frame.dive = frame.slide = frame.sprint = false;
+      frame.lookDX = frame.lookDY = 0;
+      frame.jump = frame.dive = frame.slide = frame.sprint = frame.use = false;
     }
     if (chat.wheel(frame.quickChat, frame.moveX, frame.moveZ)) {
       frame.moveX = 0;
