@@ -102,6 +102,7 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
     audio.unlock();
     audio.pop();
     overlay?.classList.add("leaving");
+    setTimeout(() => overlay?.remove(), 450); // not tied to the render loop, which can be slow
     resolveEntered();
   };
   if (show) {
@@ -115,7 +116,14 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
   };
 
   const look = new THREE.Vector3();
+  let lastDraw = -1;
+  let drawCost = 0;
   renderer.setAnimationLoop((now) => {
+    // At most 30 fps, and never more than a quarter of the time spent drawing: a slow flyover doesn't need
+    // more, and the start menu must stay responsive on weak machines (and software rendering in tests).
+    if (now - lastDraw < Math.max(30, drawCost * 3)) return;
+    lastDraw = now;
+    const drawStart = performance.now();
     const t = now / 1000;
     if (show && enteredAt < 0 && padPressed()) enter();
     // Slow orbit inside the stadium, looking a little ahead along the circle.
@@ -149,6 +157,7 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
       renderer.render(letterScene, letterCam);
     }
     renderer.autoClear = true;
+    drawCost = performance.now() - drawStart;
   });
   return { entered };
 }

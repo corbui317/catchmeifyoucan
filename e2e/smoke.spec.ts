@@ -139,7 +139,7 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   await expect(guest.locator("#lobby #start")).toBeHidden();
 
   await host.click("#leave");
-  await expect(host.locator("#panel #host")).toBeVisible();
+  await expect(host.locator("#panel #host")).toBeVisible({ timeout: 20_000 }); // the page reloads
   await expect(host).not.toHaveURL(/room=/);
   await expect(host).toHaveURL(/\?from=test$/); // Leave keeps the rest of the address
   await expect(guest.locator("#count")).toHaveText("1");
@@ -174,12 +174,19 @@ test("the welcome screen shows first, any key enters, and Leave room skips it", 
   expect(await page.evaluate(() => document.pointerLockElement === null)).toBe(true);
   await expect(page.locator("#code")).toHaveValue("ABCDEF");
 
-  // Leave room goes straight to the start menu.
+  expect(errors).toEqual([]);
+});
+
+test("Leave room skips the welcome screen", async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await open(page, "/");
   await page.fill("#nick", "Leaver");
   await page.click("#host");
   await expect(page.locator("#lobby #leave")).toBeVisible();
   await page.click("#leave");
-  await expect(page.locator("#panel #host")).toBeVisible();
+  await expect(page.locator("#panel #host")).toBeVisible({ timeout: 20_000 }); // the page reloads
   await expect(page.locator("#welcome")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
