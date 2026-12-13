@@ -44,6 +44,13 @@ function saveProfile(p: JoinOptions) {
   }
 }
 
+/** Replay the wobble animation on an element (color dot or hat picker) when it is picked. */
+function wobble(el: HTMLElement) {
+  el.classList.remove("wobble");
+  void el.offsetWidth;
+  el.classList.add("wobble");
+}
+
 function esc(s: string) {
   const d = document.createElement("div");
   d.textContent = s;
@@ -82,11 +89,15 @@ export function enterRoom(client: Client): Promise<Room> {
     el.addEventListener("click", () => {
       color = el.dataset.c!;
       paint();
+      wobble(el);
       remember();
     }),
   );
   nick.addEventListener("input", remember);
-  hat.addEventListener("change", remember);
+  hat.addEventListener("change", () => {
+    remember();
+    wobble(hat);
+  });
   paint();
 
   return new Promise((resolve) => {

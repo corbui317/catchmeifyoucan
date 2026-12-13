@@ -1,3 +1,4 @@
+import "./theme.css";
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {

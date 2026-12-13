@@ -21,7 +21,7 @@ export function drawCompass(yaw: number, icons: CompassIcon[]) {
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "rgba(255,255,255,0.6)";
   ctx.lineWidth = 2;
-  ctx.font = "bold 14px sans-serif";
+  ctx.font = "700 14px Fredoka, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const [label, heading] of CARDINALS) {
