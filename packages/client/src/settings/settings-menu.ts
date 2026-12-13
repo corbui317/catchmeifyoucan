@@ -98,7 +98,7 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
         if (canBindInput(action, e.code)) done(bindKey(settings.keybindings, action, slot, e.code));
       };
       const onMouse = (e: MouseEvent) => {
-        if (slot === "pad" || e.target === btn) return; // the click that started this capture
+        if (slot === "pad" || (e.target instanceof Element && e.target.closest(".kbslot"))) return; // clicking a slot starts or restarts a capture, it is not a binding
         if (e.button > 4) return;
         e.preventDefault();
         e.stopPropagation();
