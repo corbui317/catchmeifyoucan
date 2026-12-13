@@ -4,6 +4,13 @@ import { LOBBY_MAP, MAP_1, MAP_2 } from "@catchme/shared";
 import { buildScenery, GROUND_RADIUS, hasScenery, sceneryInnerRadius, sceneryPlan } from "./scenery";
 
 describe("outside scenery", () => {
+  it("builds fewer pieces at a lower density, still outside the border", () => {
+    const full = sceneryPlan(MAP_1);
+    const thin = sceneryPlan(MAP_1, 0.35);
+    expect(thin.length).toBeLessThan(full.length / 2);
+    expect(thin.some((p) => p.kind === "tree") && thin.some((p) => p.kind === "hill")).toBe(true);
+  });
+
   it("covers Map 1 and Map 2 but not the lobby", () => {
     expect(hasScenery(MAP_1) && hasScenery(MAP_2)).toBe(true);
     expect(hasScenery(LOBBY_MAP)).toBe(false);

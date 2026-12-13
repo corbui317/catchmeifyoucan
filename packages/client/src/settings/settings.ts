@@ -12,14 +12,51 @@ export interface AudioSettings {
   heartbeat: number;
   muteAll: boolean;
 }
+export interface ControlSettings {
+  /** Multiplier on mouse look speed. */
+  mouseSens: number;
+  invertY: boolean;
+  /** Multiplier on right-stick look speed. */
+  padLookSens: number;
+  /** Radius of the stick dead zone, 0..0.5 of full deflection. */
+  deadzone: number;
+}
+export const QUALITIES = ["low", "medium", "high"] as const;
+export type Quality = (typeof QUALITIES)[number];
+export interface VideoSettings {
+  /** Vertical field of view in degrees. */
+  fov: number;
+  quality: Quality;
+  showFps: boolean;
+}
+export interface InterfaceSettings {
+  hideChat: boolean;
+  /** Multiplier on the runner threat glow; 0 turns it off. */
+  glowStrength: number;
+}
 export interface Settings {
   version: typeof SETTINGS_VERSION;
   audio: AudioSettings;
+  controls: ControlSettings;
+  video: VideoSettings;
+  interface: InterfaceSettings;
 }
+
+/** Slider ranges, shared by the clamping here and the menu. */
+export const RANGES = {
+  mouseSens: { min: 0.25, max: 3, step: 0.05 },
+  padLookSens: { min: 0.25, max: 3, step: 0.05 },
+  deadzone: { min: 0, max: 0.5, step: 0.01 },
+  fov: { min: 60, max: 100, step: 1 },
+  glowStrength: { min: 0, max: 2, step: 0.05 },
+} as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   version: SETTINGS_VERSION,
   audio: { master: 1, music: 0.4, sfx: 0.8, footsteps: 1, heartbeat: 1, muteAll: false },
+  controls: { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 },
+  video: { fov: 70, quality: "medium", showFps: false },
+  interface: { hideChat: false, glowStrength: 1 },
 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -32,8 +69,16 @@ const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 
 /** Turn anything (saved JSON, old data) into a valid Settings: every field clamped, missing ones defaulted. */
 export function normalizeSettings(raw: unknown): Settings {
-  const a = isObj(raw) && isObj(raw.audio) ? raw.audio : {};
+  const sect = (k: string): Obj => (isObj(raw) && isObj(raw[k]) ? (raw[k] as Obj) : {});
+  const a = sect("audio");
+  const c = sect("controls");
+  const v = sect("video");
+  const i = sect("interface");
   const d = DEFAULT_SETTINGS.audio;
+  const dc = DEFAULT_SETTINGS.controls;
+  const dv = DEFAULT_SETTINGS.video;
+  const di = DEFAULT_SETTINGS.interface;
+  const r = RANGES;
   return {
     version: SETTINGS_VERSION,
     audio: {
@@ -43,6 +88,21 @@ export function normalizeSettings(raw: unknown): Settings {
       footsteps: num(a.footsteps, d.footsteps),
       heartbeat: num(a.heartbeat, d.heartbeat),
       muteAll: bool(a.muteAll, d.muteAll),
+    },
+    controls: {
+      mouseSens: num(c.mouseSens, dc.mouseSens, r.mouseSens.min, r.mouseSens.max),
+      invertY: bool(c.invertY, dc.invertY),
+      padLookSens: num(c.padLookSens, dc.padLookSens, r.padLookSens.min, r.padLookSens.max),
+      deadzone: num(c.deadzone, dc.deadzone, r.deadzone.min, r.deadzone.max),
+    },
+    video: {
+      fov: num(v.fov, dv.fov, r.fov.min, r.fov.max),
+      quality: QUALITIES.find((q) => q === v.quality) ?? dv.quality,
+      showFps: bool(v.showFps, dv.showFps),
+    },
+    interface: {
+      hideChat: bool(i.hideChat, di.hideChat),
+      glowStrength: num(i.glowStrength, di.glowStrength, r.glowStrength.min, r.glowStrength.max),
     },
   };
 }

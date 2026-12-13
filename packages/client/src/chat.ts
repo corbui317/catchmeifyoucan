@@ -48,7 +48,7 @@ export function setupChat(room: Room) {
         close();
       } else if (e.code === "Escape") close();
       e.stopPropagation();
-    } else if (e.code === "Enter" && !(e.target instanceof HTMLInputElement)) {
+    } else if (e.code === "Enter" && !(e.target instanceof HTMLInputElement) && !document.body.classList.contains("hide-chat")) {
       document.exitPointerLock?.();
       box.style.display = "block";
       box.focus();
