@@ -36,7 +36,7 @@ import { LobbyBoard } from "./lobby-board";
 import { LobbyDashboardProp } from "./lobby-dashboard";
 import { setupDashboard } from "./dashboard";
 import { nearDashboard, nextDashboardOpen } from "./dashboard-rules";
-import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
+import { enterRoom, renderLobby, roomInfo, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
 const threatEl = document.getElementById("threat")!;
@@ -161,6 +161,7 @@ async function main() {
   const refreshLobby = renderLobby(room, lobbyPlayers);
   const dash = setupDashboard(room);
   dashboardOpen = () => dash.open;
+  settingsMenu.setRoom(roomInfo(room));
   settingsMenu.armLockLoss();
   const interactEl = document.getElementById("interact")!;
   dash.onClose(() => dash.setOpen(false));
