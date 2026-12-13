@@ -1,5 +1,9 @@
+import type { ControlSettings } from "../settings/settings";
 import { DEFAULT_BINDINGS, type Action, type Bindings, type PadAction } from "./bindings";
 import { EMPTY_FRAME, type InputFrame } from "./types";
+
+/** What the Controls tab changes; the constants below are the defaults at multiplier 1. */
+export const DEFAULT_CONTROLS: ControlSettings = { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 };
 
 /** Radians of look per pixel of mouse movement. */
 export const MOUSE_SENSITIVITY = 0.0025;
@@ -32,8 +36,8 @@ export function applyDeadzone(x: number, y: number, deadzone = STICK_DEADZONE): 
   return [(x / len) * scaled, (y / len) * scaled];
 }
 
-export function keyboardMouseToFrame(s: KeyboardMouseState, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
-  const held = (a: Action) => bindings.keys[a].some((c) => c !== null && s.keys.has(c));
+export function keyboardMouseToFrame(s: KeyboardMouseState, c: ControlSettings = DEFAULT_CONTROLS, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
+  const held = (a: Action) => bindings.keys[a].some((code) => code !== null && s.keys.has(code));
   const k = (a: Action) => (held(a) ? 1 : 0);
   let moveX = k("right") - k("left");
   let moveZ = k("back") - k("forward");
@@ -46,8 +50,8 @@ export function keyboardMouseToFrame(s: KeyboardMouseState, bindings: Bindings =
     ...EMPTY_FRAME,
     moveX,
     moveZ,
-    lookDX: s.mouseDX * MOUSE_SENSITIVITY,
-    lookDY: s.mouseDY * MOUSE_SENSITIVITY,
+    lookDX: s.mouseDX * MOUSE_SENSITIVITY * c.mouseSens,
+    lookDY: s.mouseDY * MOUSE_SENSITIVITY * c.mouseSens * (c.invertY ? -1 : 1),
     sprint: held("sprint"),
     jump: held("jump"),
     dive: held("dive"),
@@ -64,20 +68,20 @@ export function keyboardMouseToFrame(s: KeyboardMouseState, bindings: Bindings =
  * left stick moves and right stick looks (fixed); every button action is rebindable, defaults in DEFAULT_BINDINGS.
  * `dt` is the time since the last read, used to turn stick deflection into a look delta.
  */
-export function gamepadToFrame(g: GamepadState, dt: number, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
+export function gamepadToFrame(g: GamepadState, dt: number, c: ControlSettings = DEFAULT_CONTROLS, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
   const axis = (i: number) => g.axes[i] ?? 0;
   const btn = (a: PadAction) => {
     const i = bindings.pad[a];
     return i !== null && g.buttons[i]?.pressed === true;
   };
-  const [moveX, stickY] = applyDeadzone(axis(0), axis(1));
-  const [lookX, lookY] = applyDeadzone(axis(2), axis(3));
+  const [moveX, stickY] = applyDeadzone(axis(0), axis(1), c.deadzone);
+  const [lookX, lookY] = applyDeadzone(axis(2), axis(3), c.deadzone);
   return {
     ...EMPTY_FRAME,
     moveX,
     moveZ: stickY,
-    lookDX: lookX * STICK_LOOK_SPEED * dt,
-    lookDY: lookY * STICK_LOOK_SPEED * dt,
+    lookDX: lookX * STICK_LOOK_SPEED * c.padLookSens * dt,
+    lookDY: lookY * STICK_LOOK_SPEED * c.padLookSens * dt * (c.invertY ? -1 : 1),
     sprint: btn("sprint"),
     jump: btn("jump"),
     dive: btn("dive"),

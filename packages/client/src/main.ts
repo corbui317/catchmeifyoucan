@@ -14,7 +14,8 @@ import { buildScenery } from "./scenery";
 import { renderRoundHud } from "./round-hud";
 import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
-import { loadSettings } from "./settings/settings";
+import { loadSettings, type Settings } from "./settings/settings";
+import { qualityPlan } from "./video-quality";
 import { mountSettingsMenu } from "./settings/settings-menu";
 import { DustView } from "./dust-view";
 import { shouldEmitDust } from "./dust";
@@ -24,7 +25,7 @@ import { advancePhase, computePose } from "./pose";
 import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
-import { fadeToward, glowAnchor, showThreatGlow, threatGlow } from "./threat-glow";
+import { fadeToward, glowAnchor, glowOpacity, showThreatGlow, threatGlow } from "./threat-glow";
 import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, interactHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
 import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
@@ -36,7 +37,7 @@ import { LobbyBoard } from "./lobby-board";
 import { LobbyDashboardProp } from "./lobby-dashboard";
 import { setupDashboard } from "./dashboard";
 import { nearDashboard, nextDashboardOpen } from "./dashboard-rules";
-import { enterRoom, renderLobby, type LobbyPlayer } from "./lobby";
+import { enterRoom, renderLobby, roomInfo, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
 const threatEl = document.getElementById("threat")!;
@@ -53,20 +54,24 @@ const audioDirector = new AudioDirector(audio);
 for (const ev of ["pointerdown", "keydown", "gamepadconnected"]) addEventListener(ev, () => audio.unlock());
 
 // --- scene ---
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(devicePixelRatio);
+const savedSettings = loadSettings(localStorage);
+let settingsNow: Settings = savedSettings;
+const renderer = new THREE.WebGLRenderer({ antialias: qualityPlan(savedSettings.video.quality, devicePixelRatio).antialias });
+renderer.setPixelRatio(qualityPlan(savedSettings.video.quality, devicePixelRatio).pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
-const savedSettings = loadSettings(localStorage);
 audio.setAudio(savedSettings.audio);
 setBindings(savedSettings.keybindings);
+const fpsEl = document.getElementById("fps")!;
 // Esc and mouse-lock loss belong to the chat box and the dashboard first, then to settings.
 let dashboardOpen = () => false;
 const settingsMenu = mountSettingsMenu({
   settings: savedSettings,
   onChange: (s) => {
-    audio.setAudio(s.audio);
+    settingsNow = s;
     setBindings(s.keybindings);
+    audio.setAudio(s.audio);
+    applyVideo(s);
   },
   busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
   gameSurface: renderer.domElement,
@@ -74,7 +79,7 @@ const settingsMenu = mountSettingsMenu({
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, CAMERA_FAR);
+const camera = new THREE.PerspectiveCamera(savedSettings.video.fov, innerWidth / innerHeight, 0.1, CAMERA_FAR);
 
 const orbit = new OrbitCamera();
 /** The selected map; replaced by applyMap when the host picks another. */
@@ -83,6 +88,30 @@ let mapMeshes: THREE.Object3D | undefined;
 let sceneryMeshes: THREE.Object3D | undefined;
 /** Hooks run after the map changes (prediction etc. register here). */
 const onMapChange: Array<(map: MapDef) => void> = [];
+
+function addScenery() {
+  if (sceneryMeshes) {
+    scene.remove(sceneryMeshes);
+    disposeMapMeshes(sceneryMeshes);
+  }
+  sceneryMeshes = buildScenery(currentMap, qualityPlan(settingsNow.video.quality, devicePixelRatio).sceneryDensity);
+  scene.add(sceneryMeshes);
+}
+let shownQuality = savedSettings.video.quality;
+/** Apply the Video and Interface settings now, without a reload (antialiasing is fixed when the canvas is made). */
+function applyVideo(s: Settings) {
+  camera.fov = s.video.fov;
+  camera.updateProjectionMatrix();
+  fpsEl.style.display = s.video.showFps ? "block" : "none";
+  document.body.classList.toggle("hide-chat", s.interface.hideChat);
+  dust.enabled = qualityPlan(s.video.quality, devicePixelRatio).dust;
+  if (s.video.quality !== shownQuality) {
+    shownQuality = s.video.quality;
+    renderer.setPixelRatio(qualityPlan(shownQuality, devicePixelRatio).pixelRatio);
+    renderer.setSize(innerWidth, innerHeight);
+    addScenery();
+  }
+}
 
 /** Swap meshes and camera blockers to `map`, freeing the old meshes. Does nothing if `map` is already shown. */
 function applyMap(map: MapDef) {
@@ -93,14 +122,9 @@ function applyMap(map: MapDef) {
     scene.remove(mapMeshes);
     disposeMapMeshes(mapMeshes);
   }
-  if (sceneryMeshes) {
-    scene.remove(sceneryMeshes);
-    disposeMapMeshes(sceneryMeshes);
-  }
   mapMeshes = buildMapMeshes(map);
   scene.add(mapMeshes);
-  sceneryMeshes = buildScenery(map);
-  scene.add(sceneryMeshes);
+  addScenery();
   for (const f of onMapChange) f(map);
 }
 
@@ -109,6 +133,8 @@ const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(10, 20, 5);
 scene.add(sun);
 
+const dust = new DustView(scene);
+applyVideo(savedSettings);
 applyMap(LOBBY_MAP);
 const board = new LobbyBoard();
 scene.add(board.root);
@@ -141,7 +167,10 @@ let frameUse = false;
 const serverUrl =
   import.meta.env.VITE_SERVER_URL ?? `ws://${location.hostname}:2567`;
 let seq = 0;
-const input = new InputManager([new KeyboardMouseSource(renderer.domElement), new GamepadSource()]);
+const kbm = new KeyboardMouseSource(renderer.domElement);
+const gamepad = new GamepadSource();
+kbm.controls = gamepad.controls = () => settingsNow.controls;
+const input = new InputManager([kbm, gamepad]);
 
 /** `?latency=100` delays every message each way by that many ms, to feel what prediction hides. */
 const fakeLatency = Number(new URLSearchParams(location.search).get("latency") ?? 0) || 0;
@@ -165,6 +194,7 @@ async function main() {
   const refreshLobby = renderLobby(room, lobbyPlayers);
   const dash = setupDashboard(room);
   dashboardOpen = () => dash.open;
+  settingsMenu.setRoom(roomInfo(room));
   settingsMenu.armLockLoss();
   const interactEl = document.getElementById("interact")!;
   const dashClose = document.getElementById("dashclose")!;
@@ -303,7 +333,6 @@ async function main() {
     delayed(() => room.send("input", live));
   }, TICK_DT * 1000);
 
-  const dust = new DustView(scene);
   const tracers = new ShotTracers(scene);
   // A pistol shot: heard by everyone (quieter the farther away), drawn as a short-lived line.
   room.onMessage("shot", (s: { from: string; a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number }; hit: string; wasted: boolean }) => {
@@ -332,9 +361,19 @@ async function main() {
   const ringAt = new THREE.Vector3();
   let glowAngle = Number.NaN;
   let last = performance.now();
+  let fpsFrames = 0;
+  let fpsSince = last;
   renderer.setAnimationLoop((now) => {
     const dt = (now - last) / 1000;
     last = now;
+    if (settingsNow.video.showFps) {
+      fpsFrames++;
+      if (now - fpsSince >= 500) {
+        fpsEl.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} FPS`;
+        fpsFrames = 0;
+        fpsSince = now;
+      }
+    }
     own.decay(dt);
     const phase = (room.state as { phase: string }).phase;
     let ownStamina = 1;
@@ -477,7 +516,7 @@ async function main() {
       threatShown = fadeToward(threatShown, target, dt);
       if (target > 0) threatEl.dataset.angle = String(angle);
       const a = Number(threatEl.dataset.angle ?? 0);
-      threatEl.style.opacity = String(threatShown < 0.01 ? 0 : threatShown);
+      threatEl.style.opacity = String(glowOpacity(threatShown, settingsNow.interface.glowStrength));
       if (a !== glowAngle) {
         // Rebuild the gradient only when the direction changes.
         glowAngle = a;

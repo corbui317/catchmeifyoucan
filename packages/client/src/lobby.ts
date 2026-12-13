@@ -141,7 +141,25 @@ function describeError(e: unknown, joining: boolean): string {
   return joining ? `Could not join: ${msg}` : `Could not host a game: ${msg}`;
 }
 
-/** Live lobby list, link copy button, and host-only round length control. */
+/** What the settings menu's Room tab needs: code, invite link and a Leave action. */
+export function roomInfo(room: Room) {
+  return {
+    code: room.roomId,
+    inviteLink: linkFor(room.roomId),
+    // Reloading rebuilds the whole game view (renderer, listeners, input) from scratch, which is safer than
+    // tearing it down by hand. The server hands host to the next player when the socket closes.
+    async leave() {
+      history.replaceState(null, "", location.pathname + location.search);
+      try {
+        await room.leave();
+      } finally {
+        location.reload();
+      }
+    },
+  };
+}
+
+/** Live lobby list and host-only Start round button. */
 export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   const state = room.state as { hostId: string; roundSeconds: number; mapId: string; phase: string; roundsPlayed: number; powerups: boolean };
   const me = room.sessionId;
@@ -149,33 +167,10 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
   lobby.innerHTML = `
     <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
     <ul id="list"></ul>
-    <div id="invite">Room code <b id="roomcode">${esc(room.roomId)}</b></div>
-    <button id="copy">Copy invite link</button>
-    <button id="leave">Leave room</button>
     <div id="settings"></div>
     <button id="start">Start round</button>
     <div id="hint"></div>`;
-  lobby.querySelector("#copy")!.addEventListener("click", async (ev) => {
-    const btn = ev.target as HTMLButtonElement;
-    try {
-      await navigator.clipboard.writeText(linkFor(room.roomId));
-      btn.textContent = "Copied!";
-    } catch {
-      prompt("Copy this link", linkFor(room.roomId));
-    }
-  });
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
-  // Reloading rebuilds the whole game view (renderer, listeners, input) from scratch, which is safer than
-  // tearing it down by hand. The server hands host to the next player when the socket closes.
-  lobby.querySelector("#leave")!.addEventListener("click", async () => {
-    history.replaceState(null, "", location.pathname + location.search);
-    try {
-      await room.leave();
-    } finally {
-      location.reload();
-    }
-  });
-
   const refresh = () => {
     const isHost = state.hostId === me;
     lobby.querySelector("#count")!.textContent = String(players.size);

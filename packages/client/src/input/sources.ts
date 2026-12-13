@@ -1,5 +1,6 @@
 import { getBindings, noteDevice } from "./bindings";
-import { gamepadToFrame, keyboardMouseToFrame } from "./mapping";
+import type { ControlSettings } from "../settings/settings";
+import { DEFAULT_CONTROLS, gamepadToFrame, keyboardMouseToFrame } from "./mapping";
 import type { InputFrame, InputSource } from "./types";
 
 /** Keyboard plus mouse look. Mouse look only counts while the pointer is locked to `lockTarget`. */
@@ -8,6 +9,9 @@ export class KeyboardMouseSource implements InputSource {
   private mouseDX = 0;
   private mouseDY = 0;
   private off: (() => void)[] = [];
+
+  /** Read on every poll, so a settings change applies at once. */
+  controls: () => ControlSettings = () => DEFAULT_CONTROLS;
 
   constructor(private lockTarget: HTMLElement) {
     const on = <K extends keyof WindowEventMap>(t: Window, type: K, fn: (e: WindowEventMap[K]) => void) => {
@@ -47,7 +51,7 @@ export class KeyboardMouseSource implements InputSource {
 
   poll(): InputFrame {
     if (document.pointerLockElement !== this.lockTarget) for (let i = 0; i <= 4; i++) this.keys.delete(`Mouse${i}`); // lock lost mid-hold: don't stay stuck firing
-    const frame = keyboardMouseToFrame({ keys: this.keys, mouseDX: this.mouseDX, mouseDY: this.mouseDY }, getBindings());
+    const frame = keyboardMouseToFrame({ keys: this.keys, mouseDX: this.mouseDX, mouseDY: this.mouseDY }, this.controls(), getBindings());
     this.mouseDX = 0;
     this.mouseDY = 0;
     return frame;
@@ -60,6 +64,7 @@ export class KeyboardMouseSource implements InputSource {
 
 /** First connected standard-mapping gamepad (Xbox or PlayStation). No configuration needed. */
 export class GamepadSource implements InputSource {
+  controls: () => ControlSettings = () => DEFAULT_CONTROLS;
   private last = performance.now();
 
   poll(): InputFrame | Partial<InputFrame> {
@@ -69,6 +74,6 @@ export class GamepadSource implements InputSource {
     const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
     if (!pad) return {};
     if (pad.buttons.some((b) => b.pressed) || pad.axes.some((a) => Math.abs(a) > 0.5)) noteDevice("pad");
-    return gamepadToFrame(pad, dt, getBindings());
+    return gamepadToFrame(pad, dt, this.controls(), getBindings());
   }
 }

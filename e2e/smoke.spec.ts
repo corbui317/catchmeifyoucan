@@ -32,9 +32,14 @@ test("creates a room, joins it from a second page, and starts a round", async ({
   }
 
   // Both stand in the walkable lobby room; the side panel is the slim lobby overlay with host controls.
-  await expect(host.locator("#lobby #copy")).toBeVisible();
-  for (const page of [host, guest]) await expect(page.locator("#lobby #roomcode")).toHaveText(code);
-  await expect(guest.locator("#lobby #copy")).toBeVisible();
+  await expect(host.locator("#lobby #copy")).toHaveCount(0); // the code and invite live in settings now
+  for (const page of [host, guest]) {
+    await page.click("#gear");
+    await page.click('#settingstabs [data-tab="Room"]');
+    await expect(page.locator("#settingsmenu #roomcode")).toHaveText(code);
+    await expect(page.locator("#settingsmenu #copy")).toBeVisible();
+    await page.click("#settingsclose");
+  }
   await expect(host.locator("#lobby #start")).toBeVisible();
   await expect(guest.locator("#lobby #start")).toBeHidden();
 
@@ -122,6 +127,8 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   await expect(guest.locator("#count")).toHaveText("2");
   await expect(guest.locator("#lobby #start")).toBeHidden();
 
+  await host.click("#gear");
+  await host.click('#settingstabs [data-tab="Room"]');
   await host.click("#leave");
   await expect(host.locator("#panel #host")).toBeVisible();
   await expect(host).not.toHaveURL(/room=/);
