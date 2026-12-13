@@ -37,6 +37,8 @@ import { LobbyBoard } from "./lobby-board";
 import { LobbyDashboardProp } from "./lobby-dashboard";
 import { setupDashboard } from "./dashboard";
 import { nearDashboard, nextDashboardOpen } from "./dashboard-rules";
+import { consumeSkipWelcome } from "./welcome-rules";
+import { startWelcome } from "./welcome";
 import { enterRoom, renderLobby, roomInfo, type LobbyPlayer } from "./lobby";
 
 const hud = document.getElementById("hud")!;
@@ -184,6 +186,12 @@ async function main() {
   // A developer-added public/models/character.glb loads while the player fills in the join form;
   // without one the code-built model stays. Characters are only made once both are done.
   const client = new Client(serverUrl);
+  // Welcome screen first (not after Leave room); the stadium flyover keeps running behind the start menu.
+  const showWelcome = !consumeSkipWelcome(sessionStorage);
+  if (showWelcome) hud.textContent = "";
+  const welcome = startWelcome({ renderer, scene, camera, audio, show: showWelcome });
+  await welcome.entered;
+  if (showWelcome) document.getElementById("panel")!.classList.add("spring-in");
   const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client)]);
   // Schema is reflected from the server; keep client-side typing loose for now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

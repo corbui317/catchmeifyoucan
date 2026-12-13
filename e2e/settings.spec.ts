@@ -4,6 +4,8 @@ test("settings: open from the start menu, change a slider, keep it after reload"
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.keyboard.press("Space"); // past the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
   await expect(page.locator("#volume")).toHaveCount(0);
 
   await page.click("#gear");
@@ -14,6 +16,8 @@ test("settings: open from the start menu, change a slider, keep it after reload"
   await expect(page.locator("#settingsmenu")).toBeHidden();
 
   await page.reload();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
   await page.keyboard.press("Escape"); // and opens it again
   await expect(page.locator("#settingsmenu")).toBeVisible();
   await expect(page.locator('#settingsmenu input[data-audio="music"]')).toHaveValue("0.2");
@@ -26,6 +30,8 @@ test("settings: FOV, quality and interface options apply and survive a reload", 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.keyboard.press("Space"); // past the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
   await page.click("#gear");
   await page.click('#settingsmenu [data-tab="Video"]');
   await page.locator('[data-setting="video.fov"]').fill("90");
@@ -39,6 +45,8 @@ test("settings: FOV, quality and interface options apply and survive a reload", 
   await page.locator('[data-setting="controls.invertY"]').check();
 
   await page.reload();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
   await page.click("#gear");
   await page.click('#settingsmenu [data-tab="Video"]');
   await expect(page.locator('[data-setting="video.fov"]')).toHaveValue("90");
@@ -56,6 +64,8 @@ test("keybindings: rebind jump, reload, the new key jumps", async ({ page }) => 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.keyboard.press("KeyQ"); // past the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
   await page.click("#gear");
   await page.click('#settingstabs button[data-tab="Keybindings"]');
   await page.click('[data-slot="jump:0"]');
@@ -68,6 +78,8 @@ test("keybindings: rebind jump, reload, the new key jumps", async ({ page }) => 
   await expect(page.locator('[data-slot="jump:0"]')).toHaveText("J");
 
   await page.reload();
+  await page.keyboard.press("KeyQ");
+  await expect(page.locator("#panel")).toBeVisible();
   await page.fill("#nick", "Rebinder");
   await page.click("#host");
   await expect(page.locator("#lobby #start")).toBeVisible();

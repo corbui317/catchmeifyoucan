@@ -80,6 +80,15 @@ export class AudioEngine {
     src.stop(start + dur + 0.02);
   }
 
+  /** Cartoony pop for entering the game from the welcome screen. */
+  pop() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(300, t, 0.14, 0.8, "sine", this.sfxGain, 900);
+    this.tone(900, t + 0.05, 0.1, 0.4, "triangle", this.sfxGain, 1400);
+    this.burst(t, 0.05, 0.3, 3000, 1200, 0.8);
+  }
+
   /** `gain` is 0..1, already scaled by distance for positional sounds. */
   footstep(gain: number) {
     if (!this.ctx || gain * this.audio.footsteps < 0.01) return;

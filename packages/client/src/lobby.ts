@@ -1,4 +1,5 @@
 import { Client, type Room } from "colyseus.js";
+import { skipWelcomeNextLoad } from "./welcome-rules";
 import { getBindings } from "./input/bindings";
 import { interactHint } from "./hud-rules";
 import {
@@ -150,6 +151,7 @@ export function roomInfo(room: Room) {
     // tearing it down by hand. The server hands host to the next player when the socket closes.
     async leave() {
       history.replaceState(null, "", location.pathname + location.search);
+      skipWelcomeNextLoad(sessionStorage); // the reload goes straight to the start menu
       try {
         await room.leave();
       } finally {
