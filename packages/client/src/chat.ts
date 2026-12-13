@@ -1,3 +1,4 @@
+import { getBindings, keyMatches } from "./input/bindings";
 import type { Room } from "colyseus.js";
 import { MAX_CHAT_LENGTH, QUICK_CHATS, wheelSlot } from "@catchme/shared";
 
@@ -48,7 +49,7 @@ export function setupChat(room: Room) {
         close();
       } else if (e.code === "Escape") close();
       e.stopPropagation();
-    } else if (e.code === "Enter" && !(e.target instanceof HTMLInputElement) && !document.body.classList.contains("hide-chat")) {
+    } else if (keyMatches(getBindings(), "chat", e.code) && !(e.target instanceof HTMLInputElement) && !document.body.classList.contains("hide-chat")) {
       document.exitPointerLock?.();
       box.style.display = "block";
       box.focus();

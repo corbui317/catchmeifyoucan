@@ -1,4 +1,5 @@
 /** Who sees which HUD element. Kept pure so the rules are testable. */
+import { actionLabel, DEFAULT_BINDINGS, type Action, type Bindings, type Device } from "./input/bindings";
 import { POWER_UP_SECONDS, TUNING, inSmoke, type PowerUpType, type Vec3 } from "@catchme/shared";
 
 /** A round is on: the head start or the chase itself. */
@@ -68,11 +69,17 @@ export function showCharacter(role: string, phase: string): boolean {
   return !(role === "spectator" && inRound(phase));
 }
 
-/** The corner hint: how to capture the mouse until it is captured, then the controls. */
-export function controlsHint(mouseCaptured: boolean): string {
-  return mouseCaptured
-    ? "WASD move, Shift sprint, Space jump, E dive, C slide, click use item"
-    : "Click to capture mouse. WASD / left stick move, mouse / right stick look.";
+/** The corner hint: how to capture the mouse until it is captured, then the controls, using the bound keys or pad buttons. */
+export function controlsHint(mouseCaptured: boolean, bindings: Bindings = DEFAULT_BINDINGS, device: Device = "keyboard"): string {
+  const l = (a: Action) => actionLabel(bindings, a, device);
+  const move = device === "pad" ? "left stick" : `${l("forward")} ${l("left")} ${l("back")} ${l("right")}`;
+  if (!mouseCaptured) return `Click to capture mouse. ${move} move, ${device === "pad" ? "right stick" : "mouse"} look.`;
+  return `${move} move, ${l("sprint")} sprint, ${l("jump")} jump, ${l("dive")} dive, ${l("slide")} slide, ${l("use")} use item`;
+}
+
+/** The label for using what is in front of you (the lobby dashboard): the bound key, and the pad button too. */
+export function interactHint(bindings: Bindings = DEFAULT_BINDINGS): string {
+  return `${actionLabel(bindings, "interact", "keyboard")} / ${actionLabel(bindings, "interact", "pad")}`;
 }
 
 /** Total angular span of the compass bar, in radians (180°). */

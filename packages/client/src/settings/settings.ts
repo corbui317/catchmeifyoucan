@@ -1,5 +1,7 @@
 /** The one versioned settings object, with defaults, clamping and browser storage. Pure: no DOM. */
 
+import { DEFAULT_BINDINGS, normalizeBindings, type Bindings } from "../input/bindings";
+
 export const SETTINGS_VERSION = 1;
 const KEY = "catchme.settings";
 const OLD_VOLUMES_KEY = "catchme.volumes";
@@ -40,6 +42,7 @@ export interface Settings {
   controls: ControlSettings;
   video: VideoSettings;
   interface: InterfaceSettings;
+  keybindings: Bindings;
 }
 
 /** Slider ranges, shared by the clamping here and the menu. */
@@ -57,6 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   controls: { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 },
   video: { fov: 70, quality: "medium", showFps: false },
   interface: { hideChat: false, glowStrength: 1 },
+  keybindings: DEFAULT_BINDINGS,
 };
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -104,6 +108,7 @@ export function normalizeSettings(raw: unknown): Settings {
       hideChat: bool(i.hideChat, di.hideChat),
       glowStrength: num(i.glowStrength, di.glowStrength, r.glowStrength.min, r.glowStrength.max),
     },
+    keybindings: normalizeBindings(isObj(raw) ? raw.keybindings : null),
   };
 }
 

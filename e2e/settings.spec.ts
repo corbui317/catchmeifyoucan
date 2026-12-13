@@ -51,3 +51,33 @@ test("settings: FOV, quality and interface options apply and survive a reload", 
   await expect(page.locator('[data-setting="controls.invertY"]')).toBeChecked();
   expect(errors).toEqual([]);
 });
+
+test("keybindings: rebind jump, reload, the new key jumps", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.click("#gear");
+  await page.click('#settingstabs button[data-tab="Keybindings"]');
+  await page.click('[data-slot="jump:0"]');
+  await expect(page.locator('[data-slot="jump:0"]')).toHaveText("Press…");
+  await page.keyboard.press("Escape"); // cancels, the menu stays open
+  await expect(page.locator("#settingsmenu")).toBeVisible();
+  await expect(page.locator('[data-slot="jump:0"]')).toHaveText("Space");
+  await page.click('[data-slot="jump:0"]');
+  await page.keyboard.press("KeyJ");
+  await expect(page.locator('[data-slot="jump:0"]')).toHaveText("J");
+
+  await page.reload();
+  await page.fill("#nick", "Rebinder");
+  await page.click("#host");
+  await expect(page.locator("#lobby #start")).toBeVisible();
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => document.documentElement.dataset.jump)).toBe("0");
+  await page.keyboard.up("Space");
+  await page.keyboard.down("KeyJ");
+  await expect(page.locator("html")).toHaveAttribute("data-jump", "1");
+  await page.keyboard.up("KeyJ");
+
+  expect(errors).toEqual([]);
+});
