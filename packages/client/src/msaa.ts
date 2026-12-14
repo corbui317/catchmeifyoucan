@@ -25,8 +25,8 @@ export class SwitchableMsaa {
   set enabled(on: boolean) {
     if (on === this.enabled) return;
     if (on) {
-      // Half floats: the buffer holds linear colour, which bands in 8 bits; the copy converts it for the screen.
-      this.target = new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
+      // 8-bit like the canvas (half floats were about 20% slower in software rendering); the copy converts to sRGB.
+      this.target = new THREE.WebGLRenderTarget(1, 1, { samples: 4 });
     } else {
       this.target!.dispose();
       this.target = null;

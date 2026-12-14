@@ -72,6 +72,15 @@ setBindings(savedSettings.keybindings);
 const fpsEl = document.getElementById("fps")!;
 // Esc and mouse-lock loss belong to the chat box and the dashboard first, then to settings.
 let dashboardOpen = () => false;
+// The welcome screen takes any key or button (Esc and Start too) to enter, so settings waits until it is passed,
+// and, when a pad button entered, until that button is let go.
+let welcomeWaiting = true;
+let padHeldFromWelcome = false;
+const anyPadButton = () => Array.from(navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed));
+function welcomeHoldsInput() {
+  if (padHeldFromWelcome && !anyPadButton()) padHeldFromWelcome = false;
+  return welcomeWaiting || padHeldFromWelcome;
+}
 const settingsMenu = mountSettingsMenu({
   settings: savedSettings,
   onChange: (s) => {
@@ -80,8 +89,7 @@ const settingsMenu = mountSettingsMenu({
     audio.setAudio(s.audio);
     applyVideo(s);
   },
-  // The welcome screen takes any key or button (Esc and Start too) to enter, so settings waits until it's gone.
-  busy: () => dashboardOpen() || document.activeElement?.id === "chatinput" || document.getElementById("welcome") !== null,
+  busy: () => dashboardOpen() || document.activeElement?.id === "chatinput" || welcomeHoldsInput(),
   gameSurface: renderer.domElement,
 });
 
@@ -200,6 +208,8 @@ async function main() {
   if (showWelcome) hud.textContent = "";
   const welcome = startWelcome({ renderer, msaa, scene, camera, audio, show: showWelcome });
   await welcome.entered;
+  welcomeWaiting = false;
+  padHeldFromWelcome = anyPadButton();
   if (showWelcome) document.getElementById("panel")!.classList.add("spring-in");
   const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client, audio)]);
   // Schema is reflected from the server; keep client-side typing loose for now.
