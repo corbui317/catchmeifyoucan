@@ -3,7 +3,7 @@ import type { Quality } from "./settings/settings";
 export interface QualityPlan {
   /** Render-buffer pixels per CSS pixel. */
   pixelRatio: number;
-  /** Chosen when the canvas is created; changing it needs a reload. */
+  /** Multisampling, switched live by SwitchableMsaa. */
   antialias: boolean;
   dust: boolean;
   /** Share of the outside hills and trees that are built. */

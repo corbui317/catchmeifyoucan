@@ -16,6 +16,8 @@ import { AudioEngine } from "./audio/engine";
 import { AudioDirector } from "./audio/director";
 import { loadSettings, type Settings } from "./settings/settings";
 import { qualityPlan } from "./video-quality";
+import { ReleaseGate } from "./input/release-gate";
+import { SwitchableMsaa } from "./msaa";
 import { mountSettingsMenu } from "./settings/settings-menu";
 import { mountMenuNav } from "./menu-nav";
 import { DustView } from "./dust-view";
@@ -27,7 +29,7 @@ import { setupChat } from "./chat";
 import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, glowOpacity, showThreatGlow, threatGlow } from "./threat-glow";
-import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, interactHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
+import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, interactHint, spectateHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
 import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
 import { SmokeView, ThrowArc } from "./smoke-view";
@@ -59,7 +61,9 @@ for (const ev of ["pointerdown", "keydown", "gamepadconnected"]) addEventListene
 // --- scene ---
 const savedSettings = loadSettings(localStorage);
 let settingsNow: Settings = savedSettings;
-const renderer = new THREE.WebGLRenderer({ antialias: qualityPlan(savedSettings.video.quality, devicePixelRatio).antialias });
+// No built-in antialiasing: it can't change after the canvas is made, so SwitchableMsaa does it instead.
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+const msaa = new SwitchableMsaa(renderer);
 renderer.setPixelRatio(qualityPlan(savedSettings.video.quality, devicePixelRatio).pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -76,7 +80,8 @@ const settingsMenu = mountSettingsMenu({
     audio.setAudio(s.audio);
     applyVideo(s);
   },
-  busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
+  // The welcome screen takes any key or button (Esc and Start too) to enter, so settings waits until it's gone.
+  busy: () => dashboardOpen() || document.activeElement?.id === "chatinput" || document.getElementById("welcome") !== null,
   gameSurface: renderer.domElement,
 });
 
@@ -103,13 +108,14 @@ function addScenery() {
   scene.add(sceneryMeshes);
 }
 let shownQuality = savedSettings.video.quality;
-/** Apply the Video and Interface settings now, without a reload (antialiasing is fixed when the canvas is made). */
+/** Apply the Video and Interface settings now, without a reload. */
 function applyVideo(s: Settings) {
   camera.fov = s.video.fov;
   camera.updateProjectionMatrix();
   fpsEl.style.display = s.video.showFps ? "block" : "none";
   document.body.classList.toggle("hide-chat", s.interface.hideChat);
   dust.enabled = qualityPlan(s.video.quality, devicePixelRatio).dust;
+  msaa.enabled = qualityPlan(s.video.quality, devicePixelRatio).antialias;
   if (s.video.quality !== shownQuality) {
     shownQuality = s.video.quality;
     renderer.setPixelRatio(qualityPlan(shownQuality, devicePixelRatio).pixelRatio);
@@ -192,7 +198,7 @@ async function main() {
   // Welcome screen first (not after Leave room); the stadium flyover keeps running behind the start menu.
   const showWelcome = !consumeSkipWelcome(sessionStorage);
   if (showWelcome) hud.textContent = "";
-  const welcome = startWelcome({ renderer, scene, camera, audio, show: showWelcome });
+  const welcome = startWelcome({ renderer, msaa, scene, camera, audio, show: showWelcome });
   await welcome.entered;
   if (showWelcome) document.getElementById("panel")!.classList.add("spring-in");
   const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client, audio)]);
@@ -298,14 +304,21 @@ async function main() {
     redrawBoard();
   });
 
-  const chat = setupChat(room);
+  // Enter picks settings items, so the chat key waits until the settings box is closed.
+  const chat = setupChat(room, { blocked: () => settingsMenu.open });
 
   // Spectating: caught runners and mid-round joiners watch a remaining player, cycling with the button.
   const spectate = new SpectateTracker();
   let spectateButton: -1 | 0 | 1 = 0;
 
+  const releaseGate = new ReleaseGate();
+  let settingsWasOpen = false;
   setInterval(() => {
     const frame = input.read();
+    // A button still held from closing settings (pad A on Close) waits for release before it reaches play.
+    if (settingsWasOpen && !settingsMenu.open) releaseGate.close();
+    settingsWasOpen = settingsMenu.open;
+    releaseGate.filter(frame);
     // Read by the e2e tests to see which actions the current bindings trigger.
     const jumpFlag = frame.jump ? "1" : "0";
     if (document.documentElement.dataset.jump !== jumpFlag) document.documentElement.dataset.jump = jumpFlag;
@@ -319,8 +332,8 @@ async function main() {
     if (settingsMenu.open) frame.interact = frame.quickChat = false;
     dash.setOpen(nextDashboardOpen(dash.open, pressed && !settingsMenu.open, near));
     interactEl.style.display = near && !dash.open ? "block" : "none";
-    interactEl.textContent = `Press ${interactHint(getBindings())}: match settings`;
-    dashClose.title = `Close (${interactHint(getBindings())})`;
+    interactEl.textContent = `Press ${interactHint(getBindings(), getLastDevice())}: match settings`;
+    dashClose.title = `Close (${interactHint(getBindings(), getLastDevice())})`;
     if (near) frame.quickChat = false;
     if (dash.open || settingsMenu.open) {
       frame.moveX = frame.moveZ = 0;
@@ -449,7 +462,7 @@ async function main() {
     renderRoundHud(room.state as never, myRole(), myPlayer()?.caught ?? false);
     if (watching) {
       hud.textContent = followed
-        ? `Watching ${followed.net.nickname}  (Z / X or bumpers: switch player)`
+        ? `Watching ${followed.net.nickname}  (${spectateHint(getBindings(), getLastDevice())})`
         : "Nobody left to watch";
     }
     const role = myRole();
@@ -553,7 +566,7 @@ async function main() {
       camera.position.set(cp.x, cp.y, cp.z);
       camera.lookAt(target.x, target.y + 2.5, target.z);
     }
-    renderer.render(scene, camera);
+    msaa.draw(() => renderer.render(scene, camera));
   });
 }
 

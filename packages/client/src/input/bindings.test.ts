@@ -36,6 +36,25 @@ describe("bindings", () => {
     expect(b.pad.jump).toBe(1);
     expect(b.pad.dive).toBe(0);
   });
+  it("moves only the clashing action off a shared default pad button", () => {
+    // Interact to RB: use item (RB) must move, spectate next may stay on RB; use can't share Y with quick chat.
+    const b = bindPad(DEFAULT_BINDINGS, "interact", 5);
+    expect(b.pad.interact).toBe(5);
+    expect(b.pad.spectateNext).toBe(5);
+    expect(b.pad.quickChat).toBe(3);
+    expect(b.pad.use).toBeNull();
+    // Jump to Y: quick chat and interact both clash with jump and move to A together (they may share).
+    const j = bindPad(DEFAULT_BINDINGS, "jump", 3);
+    expect([j.pad.jump, j.pad.quickChat, j.pad.interact]).toEqual([3, 0, 0]);
+    // Use item to LB: spectate previous can share it, so nothing moves.
+    const u = bindPad(DEFAULT_BINDINGS, "use", 4);
+    expect(u.pad).toEqual({ ...DEFAULT_BINDINGS.pad, use: 4 });
+  });
+  it("swaps a plain pad conflict as before", () => {
+    const b = bindPad(DEFAULT_BINDINGS, "slide", 10); // L3 was sprint
+    expect(b.pad.sprint).toBe(11);
+    expect(b.pad.slide).toBe(10);
+  });
   it("clears a slot and resets to defaults", () => {
     expect(clearKey(DEFAULT_BINDINGS, "jump", 0).keys.jump[0]).toBeNull();
     expect(resetBindings()).toEqual(DEFAULT_BINDINGS);

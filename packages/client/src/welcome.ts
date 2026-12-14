@@ -4,6 +4,7 @@ import { PLAYER_COLORS } from "@catchme/shared";
 import { toonGradient } from "./toon";
 import { BOUNCE_SECONDS, BOUNCE_STAGGER, bounceOutOffset, letterIdle } from "./welcome-rules";
 import type { AudioEngine } from "./audio/engine";
+import type { SwitchableMsaa } from "./msaa";
 
 /** Block letters as polygons on a grid 6 tall (x grows right, y up). */
 const GLYPHS: Record<string, { w: number; pts: Array<[number, number]> }> = {
@@ -57,7 +58,7 @@ export interface Welcome {
  * Starts a slow flyover of the lobby stadium (it keeps running behind the start menu until the game's own
  * render loop takes over) and, when `show` is set, the 3D CMIYC letters with the "press any button" prompt.
  */
-export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; audio: AudioEngine; show: boolean }): Welcome {
+export function startWelcome(opts: { renderer: THREE.WebGLRenderer; msaa: SwitchableMsaa; scene: THREE.Scene; camera: THREE.PerspectiveCamera; audio: AudioEngine; show: boolean }): Welcome {
   const { renderer, scene, camera, audio, show } = opts;
   // The letters live in their own scene, drawn over the flyover so no stadium wall can cover them.
   const letterScene = new THREE.Scene();
@@ -161,14 +162,16 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
         overlay?.remove();
       }
     }
-    renderer.autoClear = false;
-    renderer.clear();
-    renderer.render(scene, camera);
-    if (letters) {
-      renderer.clearDepth();
-      renderer.render(letterScene, letterCam);
-    }
-    renderer.autoClear = true;
+    opts.msaa.draw(() => {
+      renderer.autoClear = false;
+      renderer.clear();
+      renderer.render(scene, camera);
+      if (letters) {
+        renderer.clearDepth();
+        renderer.render(letterScene, letterCam);
+      }
+      renderer.autoClear = true;
+    });
     drawCost = performance.now() - drawStart;
   });
   return { entered };

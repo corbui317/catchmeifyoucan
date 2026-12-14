@@ -101,6 +101,11 @@ describe("custom bindings", () => {
     expect(keyboardMouseToFrame(keys("KeyI"), defaults, b).moveZ).toBe(-1);
     expect(keyboardMouseToFrame(keys("ArrowUp"), defaults, b).moveZ).toBe(-1);
   });
+  it("triggers sprint and dive unless something is bound to them", () => {
+    expect(gamepadToFrame(pad(undefined, [6, 7]), 0.016)).toMatchObject({ sprint: true, dive: true });
+    const b = bindPad(DEFAULT_BINDINGS, "jump", 7);
+    expect(gamepadToFrame(pad(undefined, [7]), 0.016, defaults, b)).toMatchObject({ jump: true, dive: false });
+  });
   it("rebinds gamepad buttons", () => {
     const b = bindPad(DEFAULT_BINDINGS, "jump", 2);
     expect(gamepadToFrame(pad(undefined, [2]), 0.016, defaults, b).jump).toBe(true);

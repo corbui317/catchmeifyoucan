@@ -1,6 +1,6 @@
 import { Client, type Room } from "colyseus.js";
 import { skipWelcomeNextLoad } from "./welcome-rules";
-import { getBindings } from "./input/bindings";
+import { getBindings, getLastDevice } from "./input/bindings";
 import { interactHint } from "./hud-rules";
 import {
   HATS,
@@ -194,7 +194,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
     // Settings live on the dashboard in the lobby room; here only a summary and, for the host, a pointer.
     const suggested = suggestMapId(players.size, Object.keys(MAPS));
     const hint = isHost && suggested !== state.mapId ? ` Suggested for ${players.size} players: ${MAPS[suggested]?.name}.` : "";
-    lobby.querySelector("#settings")!.textContent = `${MAPS[state.mapId]?.name ?? state.mapId}, ${state.roundSeconds}s, power-ups ${state.powerups ? "on" : "off"}. Settings are on the dashboard (${interactHint(getBindings())}).${hint}`;
+    lobby.querySelector("#settings")!.textContent = `${MAPS[state.mapId]?.name ?? state.mapId}, ${state.roundSeconds}s, power-ups ${state.powerups ? "on" : "off"}. Settings are on the dashboard (${interactHint(getBindings(), getLastDevice())}).${hint}`;
     const idle = state.phase === "lobby" || state.phase === "ended";
     lobby.style.display = idle ? "block" : "none"; // out of the way during a round
     const start = lobby.querySelector<HTMLButtonElement>("#start")!;

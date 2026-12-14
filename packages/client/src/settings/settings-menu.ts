@@ -30,10 +30,14 @@ export interface SettingsMenuOptions {
   gameSurface: HTMLElement;
 }
 
+/** Input types that take no typed text, so keys pressed on them are not typing. */
+const NOT_TEXT = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color"]);
+
 /**
  * The settings box: gear button, Esc, gamepad Start, and (once `armLockLoss` is called) losing the
- * mouse lock all open it; only Audio has content so far. Changes apply and save instantly.
+ * mouse lock all open it. Changes apply and save instantly.
  */
+
 export function mountSettingsMenu(opts: SettingsMenuOptions) {
   let settings = opts.settings;
   let open = false;
@@ -183,8 +187,13 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
         e.stopPropagation();
         const code = `Mouse${e.button}`;
         if (canBindInput(action, code)) {
+          // Swallow what this press fires next: a click (left), the context menu (right) or an auxclick (the rest).
+          // Only the left button fires "click", so a click swallower for the others would eat the next real click.
           const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
-          addEventListener("click", swallow, { capture: true, once: true });
+          for (const type of e.button === 0 ? ["click"] : e.button === 2 ? ["contextmenu", "auxclick"] : ["auxclick"]) {
+            addEventListener(type, swallow, { capture: true, once: true });
+            setTimeout(() => removeEventListener(type, swallow, { capture: true }), 600);
+          }
           done(bindKey(settings.keybindings, action, slot, code));
         }
       };
@@ -278,7 +287,7 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
       row.append(sel);
       body.append(row);
       checkbox("Show FPS", "video.showFps", v.showFps, (x) => setVideo({ showFps: x }));
-      note("Low: smaller picture, no dust, less scenery. Medium: full picture. High: everything. Antialiasing changes after a reload.");
+      note("Low: smaller picture, no dust, less scenery. Medium: full picture. High: everything.");
       return;
     }
     if (tab === "Interface") {
@@ -349,7 +358,8 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
   opts.gameSurface.addEventListener("click", () => setOpen(false));
   addEventListener("keydown", (e) => {
     if (e.repeat) return;
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    // Only text boxes count as typing: a focused slider or check box must not block the settings key.
+    const typing = (e.target instanceof HTMLInputElement && !NOT_TEXT.has(e.target.type)) || e.target instanceof HTMLTextAreaElement;
     // Esc always; the bound "open settings" key too, but never while typing in a text box.
     if (e.code !== "Escape" && (typing || !keyMatches(getBindings(), "settings", e.code))) return;
     if (open) setOpen(false);
