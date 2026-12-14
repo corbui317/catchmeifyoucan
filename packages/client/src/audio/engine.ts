@@ -89,6 +89,20 @@ export class AudioEngine {
     this.burst(t, 0.05, 0.3, 3000, 1200, 0.8);
   }
 
+  /** Soft tick when the menu cursor moves. */
+  tick() {
+    if (!this.ctx) return;
+    this.tone(1200, this.ctx.currentTime, 0.04, 0.25, "triangle", this.sfxGain, 900);
+  }
+
+  /** Boing for a menu error such as a wrong room code: a wobbling low spring. */
+  boing() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.tone(260, t, 0.35, 0.7, "sine", this.sfxGain, 110);
+    this.tone(130, t + 0.04, 0.3, 0.4, "triangle", this.sfxGain, 70);
+  }
+
   /** `gain` is 0..1, already scaled by distance for positional sounds. */
   footstep(gain: number) {
     if (!this.ctx || gain * this.audio.footsteps < 0.01) return;
