@@ -124,7 +124,7 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
     // At most 30 fps, and never more than a quarter of the time spent drawing: a slow flyover doesn't need
     // more, and the start menu must stay responsive on weak machines (and software rendering in tests).
     // With reduced motion nothing moves, so it redraws only now and then.
-    if (now - lastDraw < (noMotion ? 400 : Math.max(30, drawCost * 3))) return;
+    if (now - lastDraw < (noMotion && enteredAt < 0 ? 400 : Math.max(30, drawCost * 3))) return;
     lastDraw = now;
     const drawStart = performance.now();
     const t = now / 1000;
@@ -139,11 +139,20 @@ export function startWelcome(opts: { renderer: THREE.WebGLRenderer; scene: THREE
       let gone = since >= 0;
       letters.letters.forEach((l, i) => {
         const idle = noMotion ? { y: 0, tilt: 0, turn: 0 } : letterIdle(i, t);
-        const out = since >= 0 ? (noMotion ? (since > 0.2 ? 99 : 0) : bounceOutOffset(since - i * BOUNCE_STAGGER)) : 0;
+        const out = since >= 0 && !noMotion ? bounceOutOffset(since - i * BOUNCE_STAGGER) : 0;
         l.position.y = idle.y + out;
+        if (noMotion && since >= 0) {
+          // Reduced motion: the letters fade out in place instead of bouncing away.
+          const fade = Math.max(0, 1 - since / 0.3);
+          l.traverse((o) => {
+            const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+            if (m) { m.transparent = true; m.opacity = fade; }
+          });
+          l.visible = fade > 0;
+        }
         l.rotation.z = idle.tilt;
         l.rotation.y = idle.turn;
-        if (since - i * BOUNCE_STAGGER < BOUNCE_SECONDS) gone = false;
+        if (since - (noMotion ? 0 : i * BOUNCE_STAGGER) < (noMotion ? 0.3 : BOUNCE_SECONDS)) gone = false;
       });
       if (gone) {
         letterScene.remove(letters.group);

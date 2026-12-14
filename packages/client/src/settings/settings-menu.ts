@@ -170,7 +170,7 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
         showTab("Keybindings");
       };
       const onKey = (e: KeyboardEvent) => {
-        if (slot === "pad") return;
+        if (slot === "pad" || e.repeat) return; // a held Enter that started the capture must not bind itself
         e.preventDefault();
         e.stopPropagation(); // nothing else (play input, the menu's Esc) sees it
         if (e.code === "Escape") return done();
@@ -188,10 +188,14 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
           done(bindKey(settings.keybindings, action, slot, code));
         }
       };
+      // Buttons already held when the capture starts (the A press that picked this slot) don't count until released.
+      const heldAtStart = new Set<number>();
+      Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected)?.buttons.forEach((b, i) => b.pressed && heldAtStart.add(i));
       const timer = setInterval(() => {
         if (slot !== "pad" || !isPadAction(action)) return;
         const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
-        const i = pad?.buttons.findIndex((b) => b.pressed) ?? -1;
+        for (const i of [...heldAtStart]) if (!pad?.buttons[i]?.pressed) heldAtStart.delete(i);
+        const i = pad?.buttons.findIndex((b, n) => b.pressed && !heldAtStart.has(n)) ?? -1;
         if (i >= 0) done(bindPad(settings.keybindings, action, i));
       }, 50);
       addEventListener("keydown", onKey, true);
@@ -367,6 +371,14 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
   return {
     get open() {
       return open;
+    },
+    /** True while a slot waits for a key or button (menu navigation stays out of the way). */
+    get capturing() {
+      return capture !== null;
+    },
+    /** Close the box (gamepad B). */
+    close() {
+      setOpen(false);
     },
     /** Call once in a room: from now on losing the mouse lock opens the menu. */
     /** Show the Room tab (code, invite link, Leave room) for this room. */

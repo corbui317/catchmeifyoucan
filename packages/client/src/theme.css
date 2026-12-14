@@ -120,8 +120,24 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(0.85, 0.75); }
   80% { transform: rotate(4deg) scale(1.03); }
 }
 .wobble { animation: toon-wobble 0.5s ease-out; }
+/* Keyboard / gamepad cursor: looks like hover (grow and bounce), plus a ring so it is easy to find. */
+.nav-focus { outline: 4px solid var(--accent-2); outline-offset: 3px; }
+button.nav-focus { transform: scale(1.08) rotate(-1.5deg); animation: toon-bounce 0.45s var(--spring); }
+#colors span.nav-focus { transform: scale(1.25); }
+input[type=checkbox].nav-focus { transform: scale(1.15) rotate(-4deg); }
+input[type=range].nav-focus::-webkit-slider-thumb { transform: scale(1.2); }
+input.nav-focus, select.nav-focus { outline-offset: 2px; }
+
+/* Reduce motion: no bounces, squashes, wobbles or springs; changes become short fades instead. */
+@keyframes toon-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: opacity 0.2s, background-color 0.2s, box-shadow 0.2s !important; }
+  .toon-button:hover, #panel button:hover, #lobby button:hover, #dashboard button:hover, button.nav-focus,
+  #colors span:hover, #colors span.nav-focus, #colors span.sel, input[type=checkbox]:hover, input[type=checkbox].nav-focus,
+  #panel select:hover, input[type=range]:hover::-webkit-slider-thumb, input[type=range].nav-focus::-webkit-slider-thumb { transform: none !important; }
+  .toon-button:hover, #panel button:hover, #lobby button:hover, #dashboard button:hover, button.nav-focus { filter: brightness(1.1); }
+  .toon-button:active, #panel button:active, #lobby button:active, #dashboard button:active { transform: none !important; box-shadow: 1px 1px 0 var(--ink); }
+  .wobble { animation: toon-fade-in 0.3s !important; }
 }
 
 /* ---- Start menu ---- */

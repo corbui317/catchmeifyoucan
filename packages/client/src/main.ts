@@ -17,6 +17,7 @@ import { AudioDirector } from "./audio/director";
 import { loadSettings, type Settings } from "./settings/settings";
 import { qualityPlan } from "./video-quality";
 import { mountSettingsMenu } from "./settings/settings-menu";
+import { mountMenuNav } from "./menu-nav";
 import { DustView } from "./dust-view";
 import { shouldEmitDust } from "./dust";
 import { createCharacter, installGltfCharacter, type CharacterVisual } from "./character-provider";
@@ -78,6 +79,8 @@ const settingsMenu = mountSettingsMenu({
   busy: () => dashboardOpen() || document.activeElement?.id === "chatinput",
   gameSurface: renderer.domElement,
 });
+
+mountMenuNav({ sounds: audio, back: () => settingsMenu.close(), paused: () => settingsMenu.capturing });
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -192,7 +195,7 @@ async function main() {
   const welcome = startWelcome({ renderer, scene, camera, audio, show: showWelcome });
   await welcome.entered;
   if (showWelcome) document.getElementById("panel")!.classList.add("spring-in");
-  const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client)]);
+  const [, room] = await Promise.all([installGltfCharacter(), enterRoom(client, audio)]);
   // Schema is reflected from the server; keep client-side typing loose for now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const $: any = getStateCallbacks(room as any);

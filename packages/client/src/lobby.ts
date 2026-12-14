@@ -61,7 +61,7 @@ function esc(s: string) {
 }
 
 /** Show the start menu (profile, Host game, Join game); resolves with a connected room. Errors are shown in the menu. */
-export function enterRoom(client: Client): Promise<Room> {
+export function enterRoom(client: Client, sfx?: { boing(): void }): Promise<Room> {
   const saved = loadProfile();
   let color: string = (PLAYER_COLORS as readonly string[]).includes(saved.color ?? "")
     ? saved.color!
@@ -84,6 +84,10 @@ export function enterRoom(client: Client): Promise<Room> {
   nick.value = saved.nickname ?? "";
   if ((HATS as readonly string[]).includes(saved.hat ?? "")) hat.value = saved.hat!;
   if (invite) codeInput.value = normalizeRoomCode(invite) ?? invite;
+  const showError = (text: string) => {
+    err.textContent = text;
+    if (text) sfx?.boing();
+  };
   const paint = () =>
     panel.querySelectorAll<HTMLElement>("#colors span").forEach((el) => el.classList.toggle("sel", el.dataset.c === color));
   // Remember the profile as soon as it changes, not only once Host or Join is pressed.
@@ -117,7 +121,7 @@ export function enterRoom(client: Client): Promise<Room> {
         panel.style.display = "none";
         resolve(room);
       } catch (e) {
-        err.textContent = describeError(e, !!joinCode);
+        showError(describeError(e, !!joinCode));
         hostBtn.disabled = joinBtn.disabled = false;
       }
     };
@@ -125,7 +129,7 @@ export function enterRoom(client: Client): Promise<Room> {
     joinBtn.addEventListener("click", () => {
       const code = normalizeRoomCode(codeInput.value);
       if (!code) {
-        err.textContent = "That isn't a room code. Codes are 6 letters, or paste the invite link.";
+        showError("That isn't a room code. Codes are 6 letters, or paste the invite link.");
         return;
       }
       void run(code);

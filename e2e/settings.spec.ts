@@ -93,3 +93,68 @@ test("keybindings: rebind jump, reload, the new key jumps", async ({ page }) => 
 
   expect(errors).toEqual([]);
 });
+
+test("menus: host a game using only the keyboard", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.keyboard.press("ArrowDown"); // any key enters the welcome screen
+  await expect(page.locator("#panel")).toBeVisible();
+  await expect(page.locator("#welcome")).toHaveCount(0);
+
+  // First arrow press puts the cursor on the first control, the nickname box.
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#nick")).toHaveClass(/nav-focus/);
+  await page.keyboard.type("Kay");
+  await page.keyboard.press("ArrowDown"); // color dots
+  await expect(page.locator("#colors span.nav-focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  const next = await page.locator("#colors span.nav-focus").getAttribute("data-c");
+  await page.keyboard.press("Enter"); // pick the color under the cursor
+  await expect(page.locator("#colors span.sel")).toHaveAttribute("data-c", next!);
+  await page.keyboard.press("ArrowDown"); // hat drop-down
+  await expect(page.locator("#hat")).toHaveClass(/nav-focus/);
+  await page.keyboard.press("ArrowRight"); // next hat
+  await expect(page.locator("#hat")).not.toHaveValue("none");
+  await page.keyboard.press("ArrowDown"); // Host game
+  await expect(page.locator("#host")).toHaveClass(/nav-focus/);
+
+  // A wrong code plays the error path: go to the code box and Join with nothing in it.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown"); // Join game
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#error")).toContainText("isn't a room code");
+
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp"); // back to Host game
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#lobby")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("menus: settings reachable by keyboard, Esc backs out", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#panel")).toBeVisible();
+  await expect(page.locator("#welcome")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settingsmenu")).toBeVisible();
+  await page.keyboard.press("ArrowDown"); // first control: the close button
+  await expect(page.locator("#settingsclose")).toHaveClass(/nav-focus/);
+  await page.keyboard.press("ArrowDown"); // the tab row
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('#settingsmenu [data-tab="Audio"]')).toHaveClass(/nav-focus/);
+  await page.keyboard.press("ArrowDown"); // Master slider
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator('#settingsmenu input[data-audio="master"]')).toHaveValue("0.95");
+  await page.keyboard.press("ArrowUp"); // back to the tab row, wherever the slider lines up
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight"); // Controls tab
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-setting="controls.invertY"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settingsmenu")).toBeHidden();
+  expect(errors).toEqual([]);
+});

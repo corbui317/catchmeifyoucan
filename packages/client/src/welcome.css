@@ -21,5 +21,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   #welcome .press { animation: none; }
-  #panel.spring-in { animation: none; }
+  /* The box fades in instead of springing up (theme.css switches other animations off). */
+  #panel.spring-in { animation: toon-fade-in 0.35s both !important; }
 }
