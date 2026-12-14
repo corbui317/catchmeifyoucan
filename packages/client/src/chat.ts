@@ -17,7 +17,7 @@ const MAX_LINES = 8;
  * Chat log, Enter-to-type box for keyboards, and a quick-chat wheel for gamepads.
  * The server decides who hears what; this only displays what arrives.
  */
-export function setupChat(room: Room) {
+export function setupChat(room: Room, opts: { blocked: () => boolean } = { blocked: () => false }) {
   const log = document.getElementById("chatlog")!;
   const box = document.getElementById("chatinput") as HTMLInputElement;
   const wheelEl = document.getElementById("wheel")!;
@@ -49,7 +49,7 @@ export function setupChat(room: Room) {
         close();
       } else if (e.code === "Escape") close();
       e.stopPropagation();
-    } else if (keyMatches(getBindings(), "chat", e.code) && !(e.target instanceof HTMLInputElement) && !document.body.classList.contains("hide-chat")) {
+    } else if (keyMatches(getBindings(), "chat", e.code) && !opts.blocked() && !(e.target instanceof HTMLInputElement) && !document.body.classList.contains("hide-chat")) {
       document.exitPointerLock?.();
       box.style.display = "block";
       box.focus();

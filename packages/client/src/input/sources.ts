@@ -3,6 +3,8 @@ import type { ControlSettings } from "../settings/settings";
 import { DEFAULT_CONTROLS, gamepadToFrame, keyboardMouseToFrame } from "./mapping";
 import type { InputFrame, InputSource } from "./types";
 
+const isSideButton = (e: MouseEvent) => e.button === 3 || e.button === 4;
+
 /** Keyboard plus mouse look. Mouse look only counts while the pointer is locked to `lockTarget`. */
 export class KeyboardMouseSource implements InputSource {
   private keys = new Set<string>();
@@ -31,12 +33,18 @@ export class KeyboardMouseSource implements InputSource {
     });
     // Mouse buttons count as held inputs only while the pointer is captured (clicks on menus are not play).
     on(window, "mousedown", (e) => {
+      if (isSideButton(e)) e.preventDefault();
       if (e.button <= 4 && document.pointerLockElement === this.lockTarget) {
         noteDevice("keyboard");
         this.keys.add(`Mouse${e.button}`);
       }
     });
-    on(window, "mouseup", (e) => this.keys.delete(`Mouse${e.button}`));
+    on(window, "mouseup", (e) => {
+      this.keys.delete(`Mouse${e.button}`);
+      if (isSideButton(e)) e.preventDefault();
+    });
+    // The side buttons are bindable, so they must never act as the browser's back / forward (that would leave the room).
+    on(window, "auxclick", (e) => isSideButton(e) && e.preventDefault());
     on(window, "mousemove", (e) => {
       if (document.pointerLockElement !== this.lockTarget) return;
       this.mouseDX += e.movementX;

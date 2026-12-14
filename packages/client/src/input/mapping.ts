@@ -5,6 +5,9 @@ import { EMPTY_FRAME, type InputFrame } from "./types";
 /** What the Controls tab changes; the constants below are the defaults at multiplier 1. */
 export const DEFAULT_CONTROLS: ControlSettings = { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 };
 
+/** Extra fixed pad buttons for some actions: LT (6) sprints and RT (7) dives while nothing is bound to them. */
+export const PAD_EXTRAS: Partial<Record<PadAction, number>> = { sprint: 6, dive: 7 };
+
 /** Radians of look per pixel of mouse movement. */
 export const MOUSE_SENSITIVITY = 0.0025;
 /** Radians per second of look at full right-stick deflection. */
@@ -70,10 +73,10 @@ export function keyboardMouseToFrame(s: KeyboardMouseState, c: ControlSettings =
  */
 export function gamepadToFrame(g: GamepadState, dt: number, c: ControlSettings = DEFAULT_CONTROLS, bindings: Bindings = DEFAULT_BINDINGS): InputFrame {
   const axis = (i: number) => g.axes[i] ?? 0;
-  const btn = (a: PadAction) => {
-    const i = bindings.pad[a];
-    return i !== null && g.buttons[i]?.pressed === true;
-  };
+  const pressed = (i: number | null) => i !== null && g.buttons[i]?.pressed === true;
+  const bound = new Set(Object.values(bindings.pad));
+  // The triggers also sprint and dive, as before keybindings, as long as nothing is bound to them.
+  const btn = (a: PadAction) => pressed(bindings.pad[a]) || (PAD_EXTRAS[a] !== undefined && !bound.has(PAD_EXTRAS[a]!) && pressed(PAD_EXTRAS[a]!));
   const [moveX, stickY] = applyDeadzone(axis(0), axis(1), c.deadzone);
   const [lookX, lookY] = applyDeadzone(axis(2), axis(3), c.deadzone);
   return {

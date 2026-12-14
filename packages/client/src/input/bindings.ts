@@ -92,12 +92,31 @@ export function bindKey(b: Bindings, action: Action, slot: 0 | 1, code: string):
   return next;
 }
 
-/** Bind a gamepad button. Any action already using it takes this action's old button. */
+const SPECTATE: readonly PadAction[] = ["spectatePrev", "spectateNext"];
+/**
+ * Can two pad actions sit on one button? Only when they never apply at the same time: switching who you watch
+ * only happens while watching (no play then), and quick chat is off next to the dashboard, where interact works.
+ * That is why the defaults share Y (quick chat + interact) and RB (use item + spectate next).
+ */
+export function padCanShare(a: PadAction, b: PadAction): boolean {
+  if (a === b || a === "settings" || b === "settings") return false;
+  if (SPECTATE.includes(a) !== SPECTATE.includes(b)) return true;
+  return (a === "quickChat" && b === "interact") || (a === "interact" && b === "quickChat");
+}
+
+/**
+ * Bind a gamepad button. An action already using it that can't share takes this action's old button, unless
+ * that would clash there too; then it is left unbound. Actions allowed to share a button keep it.
+ */
 export function bindPad(b: Bindings, action: PadAction, button: number): Bindings {
   const next = cloneBindings(b);
   const old = next.pad[action];
-  for (const other of PAD_ACTIONS) if (other !== action && next.pad[other] === button) next.pad[other] = old;
   next.pad[action] = button;
+  for (const other of PAD_ACTIONS) {
+    if (other === action || next.pad[other] !== button || padCanShare(action, other)) continue;
+    const fits = old !== null && PAD_ACTIONS.every((a) => a === other || next.pad[a] !== old || padCanShare(a, other));
+    next.pad[other] = fits ? old : null;
+  }
   return next;
 }
 

@@ -1,4 +1,6 @@
 import type { Room } from "colyseus.js";
+import { getBindings, getLastDevice } from "./input/bindings";
+import { interactHint } from "./hud-rules";
 import { MAPS, MAX_ROUND_SECONDS, MIN_ROUND_SECONDS, PICKUP_NAMES, PICKUP_TYPES } from "@catchme/shared";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -19,7 +21,7 @@ export function setupDashboard(room: Room) {
   const el = document.getElementById("dashboard")!;
   const state = room.state as unknown as DashState;
   el.innerHTML = `
-    <h2>Match settings <button id="dashclose" title="Close (F / Y)">×</button></h2>
+    <h2>Match settings <button id="dashclose" title="Close (${esc(interactHint(getBindings(), getLastDevice()))})">×</button></h2>
     <div id="dashnote"></div>
     <label>Map <select id="dashmap">${Object.values(MAPS).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></label>
     <label>Round length (s) <input type="number" id="dashlen" min="${MIN_ROUND_SECONDS}" max="${MAX_ROUND_SECONDS}" step="30" /></label>

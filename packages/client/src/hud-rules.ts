@@ -77,9 +77,14 @@ export function controlsHint(mouseCaptured: boolean, bindings: Bindings = DEFAUL
   return `${move} move, ${l("sprint")} sprint, ${l("jump")} jump, ${l("dive")} dive, ${l("slide")} slide, ${l("use")} use item`;
 }
 
-/** The label for using what is in front of you (the lobby dashboard): the bound key, and the pad button too. */
-export function interactHint(bindings: Bindings = DEFAULT_BINDINGS): string {
-  return `${actionLabel(bindings, "interact", "keyboard")} / ${actionLabel(bindings, "interact", "pad")}`;
+/** The label for using what is in front of you (the lobby dashboard): the bound key, or the pad button when on a pad. */
+export function interactHint(bindings: Bindings = DEFAULT_BINDINGS, device: Device = "keyboard"): string {
+  return actionLabel(bindings, "interact", device);
+}
+
+/** The spectating line's hint for switching who you watch, using the bound keys or pad buttons. */
+export function spectateHint(bindings: Bindings = DEFAULT_BINDINGS, device: Device = "keyboard"): string {
+  return `${actionLabel(bindings, "spectatePrev", device)} / ${actionLabel(bindings, "spectateNext", device)}: switch player`;
 }
 
 /** Total angular span of the compass bar, in radians (180°). */

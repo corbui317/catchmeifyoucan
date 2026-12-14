@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bindKey, bindPad, DEFAULT_BINDINGS } from "./input/bindings";
-import { ITEM_LABELS, itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, interactHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
+import { ITEM_LABELS, itemSlot, showCrosshair, padCountdown, powerUpRing, POWER_UP_LABELS, controlsHint, interactHint, spectateHint, showCharacter, showCompass, showStamina, staminaRing, compassMark, cardinalMark, compassIcons } from "./hud-rules";
 
 describe("hud rules", () => {
   it("compass is chaser-only and only during a round", () => {
@@ -34,7 +34,12 @@ describe("hud rules", () => {
     expect(controlsHint(true, b)).toMatch(/J jump/);
     expect(controlsHint(true, b, "pad")).toMatch(/X jump/);
     expect(controlsHint(true, DEFAULT_BINDINGS)).toMatch(/W A S D move.*Space jump/);
-    expect(interactHint(bindKey(DEFAULT_BINDINGS, "interact", 0, "KeyG"))).toBe("G / Y");
+    expect(interactHint(bindKey(DEFAULT_BINDINGS, "interact", 0, "KeyG"))).toBe("G");
+    expect(interactHint(DEFAULT_BINDINGS, "pad")).toBe("Y");
+  });
+  it("spectate hint shows the bound keys, or the bumpers on a pad", () => {
+    expect(spectateHint(bindKey(DEFAULT_BINDINGS, "spectatePrev", 0, "KeyQ"))).toBe("Q / X: switch player");
+    expect(spectateHint(DEFAULT_BINDINGS, "pad")).toBe("LB / RB: switch player");
   });
   it("projects runner bearing to the bar", () => {
     const o = { x: 0, z: 0 };
