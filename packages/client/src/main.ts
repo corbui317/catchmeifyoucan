@@ -43,6 +43,7 @@ import { nearDashboard, nextDashboardOpen } from "./dashboard-rules";
 import { consumeSkipWelcome } from "./welcome-rules";
 import { startWelcome } from "./welcome";
 import { enterRoom, renderLobby, roomInfo, type LobbyPlayer } from "./lobby";
+import { defaultServerUrl } from "./server-url";
 
 const hud = document.getElementById("hud")!;
 const threatEl = document.getElementById("threat")!;
@@ -183,8 +184,7 @@ let frameUse = false;
 
 
 // --- networking ---
-const serverUrl =
-  import.meta.env.VITE_SERVER_URL ?? `ws://${location.hostname}:2567`;
+const serverUrl = import.meta.env.VITE_SERVER_URL ?? defaultServerUrl(location);
 let seq = 0;
 const kbm = new KeyboardMouseSource(renderer.domElement);
 const gamepad = new GamepadSource();
