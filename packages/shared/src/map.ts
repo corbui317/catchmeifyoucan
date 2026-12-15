@@ -874,17 +874,20 @@ export const COURSE = {
   topZ: -11,
 } as const;
 
-/** The z of the part 1 end platform's center, and the centers of the ledge and grapple platforms after it. */
 const COURSE_END_Z = COURSE.ladderBlockZ + COURSE.platformHalfZ + COURSE.gap + 3 * COURSE.platformHalfZ;
-const COURSE_LEDGE_Z = COURSE_END_Z + 2 * COURSE.platformHalfZ;
-const COURSE_GRAPPLE_Z = COURSE_LEDGE_Z + 2 * COURSE.platformHalfZ;
+/** The z of the centers of the part 1 end platform and the ledge and grapple platforms after it. */
+export const COURSE_Z = {
+  end: COURSE_END_Z,
+  ledge: COURSE_END_Z + 2 * COURSE.platformHalfZ,
+  grapple: COURSE_END_Z + 4 * COURSE.platformHalfZ,
+} as const;
 /** Where the course's pads stand (x): the middle of the room. */
 const COURSE_PAD_X = (COURSE.roomMinX + COURSE.roomMaxX) / 2;
 /** The course's pads: each holds one pickup, right before the stage that needs it. */
 const COURSE_PADS: { x: number; z: number; kind: PickupType }[] = [
-  { x: COURSE_PAD_X, z: COURSE_END_Z, kind: "doubleJump" },
-  { x: COURSE_PAD_X, z: COURSE_LEDGE_Z, kind: "grapple" },
-  { x: COURSE_PAD_X, z: COURSE_GRAPPLE_Z, kind: "glide" },
+  { x: COURSE_PAD_X, z: COURSE_Z.end, kind: "doubleJump" },
+  { x: COURSE_PAD_X, z: COURSE_Z.ledge, kind: "grapple" },
+  { x: COURSE_PAD_X, z: COURSE_Z.grapple, kind: "glide" },
 ];
 
 function courseBlock(zCenter: number, height: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
@@ -903,9 +906,9 @@ function buildCourseCover(): CoverDef[] {
   return [
     courseBlock(c.ladderBlockZ, c.ladderBlockHeight),
     courseBlock(afterGapZ, c.ladderBlockHeight),
-    courseBlock(COURSE_END_Z, c.endHeight),
-    courseBlock(COURSE_LEDGE_Z, c.ledgeHeight),
-    courseBlock(COURSE_GRAPPLE_Z, c.grappleHeight),
+    courseBlock(COURSE_Z.end, c.endHeight),
+    courseBlock(COURSE_Z.ledge, c.ledgeHeight),
+    courseBlock(COURSE_Z.grapple, c.grappleHeight),
     courseBlock(c.topZ, c.topHeight),
   ];
 }

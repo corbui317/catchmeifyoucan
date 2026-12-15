@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LobbyPractice } from "./lobby-practice";
 import {
-  COURSE, LOBBY_MAP, NO_INPUT, STADIUM, TICK_DT, TUNING, grappleTarget, createPlayerState, powerUpFlags, spawnState, stepPlayer, surfaceHeight,
+  COURSE, COURSE_Z, LOBBY_MAP, NO_INPUT, STADIUM, TICK_DT, TUNING, grappleTarget, createPlayerState, powerUpFlags, spawnState, stepPlayer, surfaceHeight,
   type PlayerInput, type PlayerState,
 } from "./index";
 
@@ -130,9 +130,7 @@ describe("course partition", () => {
 
 // ---- Part 2: the power-up stages, from the end platform up to the top ----
 
-const endZ = COURSE.ladderBlockZ + COURSE.platformHalfZ + COURSE.gap + 3 * COURSE.platformHalfZ;
-const ledgeZ = endZ + 2 * COURSE.platformHalfZ;
-const grappleZ = ledgeZ + 2 * COURSE.platformHalfZ;
+const { end: endZ, ledge: ledgeZ, grapple: grappleZ } = COURSE_Z;
 const topEdge = COURSE.topZ + COURSE.platformHalfZ;
 const onTop = (s: PlayerState) => s.y >= COURSE.topHeight - 0.01 && s.z < topEdge && s.z > COURSE.topZ - COURSE.platformHalfZ;
 

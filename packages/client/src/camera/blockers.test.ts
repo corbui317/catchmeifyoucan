@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  COURSE, LOBBY_MAP, MAP_1, MAP_2, NO_INPUT, PLAYER_SCALE, STADIUM, TICK_DT, coverBounds, createPlayerState, grappleTarget, groundHeight, stepPlayer, TUNING,
+  COURSE, COURSE_Z, LOBBY_MAP, MAP_1, MAP_2, NO_INPUT, PLAYER_SCALE, STADIUM, TICK_DT, coverBounds, createPlayerState, grappleTarget, groundHeight, stepPlayer, TUNING,
   type CoverDef, type MapDef,
 } from "@catchme/shared";
 import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
@@ -212,7 +212,7 @@ describe("lobby stadium", () => {
 
   const cameraAbove = (feetY: number) => feetY + 1.5 * PLAYER_SCALE + CAMERA_DISTANCE * Math.sin(MAX_PITCH) + CAMERA_RADIUS;
   const courseTop = Math.max(COURSE.ledgeHeight, COURSE.grappleHeight, COURSE.topHeight);
-  const courseZ = COURSE.ladderBlockZ + COURSE.platformHalfZ + COURSE.gap + 3 * COURSE.platformHalfZ + 4 * COURSE.platformHalfZ;
+  const courseZ = COURSE_Z.grapple;
 
   it("keeps the camera under the walls from the top of the course, even after a double jump", () => {
     // Standing on the highest platform, a jump and an air jump.
