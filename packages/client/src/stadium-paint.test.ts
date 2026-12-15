@@ -61,21 +61,30 @@ describe("stadium track", () => {
     expect(slab.points.some((p) => Math.abs(p.z) > outerZ - 1e-6 && Math.abs(p.x) < STADIUM.fieldHalfLength)).toBe(true);
   });
 
-  it("curves every lane line around the corners and keeps them off the field", () => {
+  it("curves every lane line around the corners in a smooth, closed loop", () => {
     const { lanes } = stadiumTrackPlan();
+    expect(lanes).toHaveLength(3);
     // The outermost line follows the track's rounded edge.
-    const outer = lanes.filter((l) => l.lane === 3).flatMap((l) => l.points);
+    const outer = lanes.find((l) => l.lane === 3)!.points;
     expect(Math.max(...outer.map((p) => Math.abs(p.x)))).toBeCloseTo(outerX);
     expect(Math.min(...outer.map(cornerGap))).toBeGreaterThan(cut);
-    for (const lane of [1, 2, 3]) {
-      const pts = lanes.filter((l) => l.lane === lane).flatMap((l) => l.points);
-      // A curve has many points around each corner; a plain rectangle's corner has just one.
-      expect(pts.length).toBeGreaterThan(40);
-      for (const p of pts) {
-        const insideField = Math.abs(p.x) < STADIUM.fieldHalfLength - 1e-6 && Math.abs(p.z) < STADIUM.fieldHalfWidth - 1e-6;
-        expect(insideField).toBe(false);
+    for (const { points, lane } of lanes) {
+      expect(points[0]).toEqual(points.at(-1));
+      // Rounded all the way: no turn between neighbouring pieces is sharper than a few degrees.
+      for (let i = 1; i + 1 < points.length; i++) {
+        const [a, b, c] = [points[i - 1]!, points[i]!, points[i + 1]!];
+        const turn = Math.abs(Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x));
+        expect(Math.min(turn, 2 * Math.PI - turn), `lane ${lane} point ${i}`).toBeLessThan(0.2);
       }
     }
+  });
+
+  it("keeps every lane line clear of the field's lines, corners included", () => {
+    const { lanes } = stadiumTrackPlan();
+    /** Distance from a point to the field rectangle (0 on or inside it). */
+    const toField = (p: { x: number; z: number }) =>
+      Math.hypot(Math.max(Math.abs(p.x) - STADIUM.fieldHalfLength, 0), Math.max(Math.abs(p.z) - STADIUM.fieldHalfWidth, 0));
+    for (const { points } of lanes) for (const p of points) expect(toField(p)).toBeGreaterThan(0.3);
   });
 
   it("leaves the field and the end zones rectangles", () => {
