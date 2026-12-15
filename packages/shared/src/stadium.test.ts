@@ -20,9 +20,9 @@ function walk(start: PlayerState, ticks: number, move: Partial<PlayerInput>, hop
 }
 
 describe("stadium layout", () => {
-  it("is about 80 by 40, inside the circular border, and 13 s end to end", () => {
+  it("is about 80 by 48, inside the circular border, and 13 s end to end", () => {
     expect(STADIUM.halfLength * 2).toBe(80);
-    expect(STADIUM.halfWidth * 2).toBe(40);
+    expect(STADIUM.halfWidth * 2).toBe(48);
     expect(Math.hypot(STADIUM.halfLength, STADIUM.halfWidth)).toBeLessThan(LOBBY_MAP.border!.innerRadius);
     expect((STADIUM.halfLength * 2) / TUNING.moveSpeed).toBeCloseTo(13, 0);
   });
