@@ -2,6 +2,7 @@ import { Client, type Room } from "colyseus.js";
 import { skipWelcomeNextLoad } from "./welcome-rules";
 import { getBindings, getLastDevice } from "./input/bindings";
 import { interactHint } from "./hud-rules";
+import { panelView } from "./lobby-panel-rules";
 import {
   HATS,
   MAX_PLAYERS,
@@ -165,43 +166,79 @@ export function roomInfo(room: Room) {
   };
 }
 
-/** Live lobby list and host-only Start round button. */
-export function renderLobby(room: Room, players: Map<string, LobbyPlayer>) {
+export interface LobbyPanelOptions {
+  /** Is the panel slid away to its tab right now (saved in the settings). */
+  collapsed(): boolean;
+  setCollapsed(c: boolean): void;
+}
+
+/** Live lobby list and host-only Start round button; collapses to a tab on the right edge. */
+export function renderLobby(room: Room, players: Map<string, LobbyPlayer>, opts: LobbyPanelOptions) {
   const state = room.state as { hostId: string; roundSeconds: number; mapId: string; phase: string; roundsPlayed: number; powerups: boolean };
   const me = room.sessionId;
-  lobby.style.display = "block";
   lobby.innerHTML = `
-    <b id="title">Lobby</b> (<span id="count"></span>/${MAX_PLAYERS})
-    <ul id="list"></ul>
-    <div id="settings"></div>
-    <button id="start">Start round</button>
-    <div id="hint"></div>`;
+    <button id="lobbytab" class="toon-button" title="Show the lobby (L)"></button>
+    <div id="lobbybody" class="lobby-body">
+      <button id="lobbytitle" class="lobby-title" title="Hide the lobby (L)"><span id="lobbyarrow"></span><b id="title"></b></button>
+      <div id="subtitle" class="lobby-sub"></div>
+      <ul id="list"></ul>
+      <dl id="settings"></dl>
+      <div id="dashhint" class="lobby-note"></div>
+      <div id="suggest" class="lobby-note"></div>
+      <button id="start">Start round</button>
+      <div id="hint"></div>
+    </div>`;
+  const q = <T extends HTMLElement>(sel: string) => lobby.querySelector<T>(sel)!;
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
+  const toggle = () => {
+    opts.setCollapsed(!opts.collapsed());
+    refresh();
+  };
+  q("#lobbytab").addEventListener("click", toggle);
+  q("#lobbytitle").addEventListener("click", toggle);
   const refresh = () => {
-    const isHost = state.hostId === me;
-    lobby.querySelector("#count")!.textContent = String(players.size);
-    // Once a round has been played the lobby doubles as the scoreboard, best score first.
-    const scored = state.roundsPlayed > 0;
-    lobby.querySelector("#title")!.textContent = scored ? `Scoreboard (after round ${state.roundsPlayed})` : "Lobby";
-    const rows = [...players.entries()];
-    if (scored) rows.sort((a, b) => b[1].score - a[1].score);
-    lobby.querySelector("#list")!.innerHTML = rows
+    const suggested = suggestMapId(players.size, Object.keys(MAPS));
+    const view = panelView({
+      players: [...players.entries()].map(([id, p]) => ({ id, ...p })),
+      hostId: state.hostId,
+      meId: me,
+      roundsPlayed: state.roundsPlayed,
+      maxPlayers: MAX_PLAYERS,
+      minPlayers: MIN_PLAYERS,
+      mapName: MAPS[state.mapId]?.name ?? state.mapId,
+      roundSeconds: state.roundSeconds,
+      powerups: state.powerups,
+      collapsed: opts.collapsed(),
+      interactKey: interactHint(getBindings(), getLastDevice()),
+      suggestedMapName: suggested !== state.mapId ? MAPS[suggested]?.name : undefined,
+    });
+    lobby.classList.toggle("collapsed", view.collapsed);
+    q("#lobbytab").textContent = view.tabLabel;
+    q("#lobbyarrow").textContent = view.arrow;
+    q("#title").textContent = view.title;
+    q("#subtitle").textContent = view.subtitle;
+    q("#subtitle").toggleAttribute("hidden", !view.subtitle);
+    q("#list").innerHTML = view.rows
       .map(
-        ([id, p]) =>
-          `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.nickname)}${p.hat !== "none" ? ` (${esc(p.hat)})` : ""}${id === state.hostId ? " ★host" : ""}${id === me ? " (you)" : ""}${scored ? ` — <b>${p.score}</b> pts${p.lastRoundScore ? ` (+${p.lastRoundScore})` : ""}` : ""}</li>`,
+        (r) =>
+          `<li><span class="dot" style="background:${esc(r.color)}"></span><span class="pname">${esc(r.name)}</span>${r.badges
+            .map((b) => `<span class="badge ${b.kind}" title="${esc(b.title)}">${esc(b.icon)}</span>`)
+            .join("")}${r.score ? `<span class="pts"><b>${r.score.total}</b> pts${r.score.gain ? ` <i>+${r.score.gain}</i>` : ""}</span>` : ""}</li>`,
       )
       .join("");
-    // Settings live on the dashboard in the lobby room; here only a summary and, for the host, a pointer.
-    const suggested = suggestMapId(players.size, Object.keys(MAPS));
-    const hint = isHost && suggested !== state.mapId ? ` Suggested for ${players.size} players: ${MAPS[suggested]?.name}.` : "";
-    lobby.querySelector("#settings")!.textContent = `${MAPS[state.mapId]?.name ?? state.mapId}, ${state.roundSeconds}s, power-ups ${state.powerups ? "on" : "off"}. Settings are on the dashboard (${interactHint(getBindings(), getLastDevice())}).${hint}`;
+    q("#settings").innerHTML = view.settings.map((s) => `<div><dt>${esc(s.label)}</dt><dd>${esc(s.value)}</dd></div>`).join("");
+    q("#dashhint").textContent = view.dashboardHint ?? "";
+    q("#dashhint").toggleAttribute("hidden", !view.dashboardHint);
+    q("#suggest").textContent = view.suggestion ?? "";
+    q("#suggest").toggleAttribute("hidden", !view.suggestion);
     const idle = state.phase === "lobby" || state.phase === "ended";
     lobby.style.display = idle ? "block" : "none"; // out of the way during a round
-    const start = lobby.querySelector<HTMLButtonElement>("#start")!;
-    start.textContent = scored ? "Next round" : "Start round";
-    start.toggleAttribute("hidden", !isHost);
-    start.disabled = players.size < MIN_PLAYERS;
-    lobby.querySelector("#hint")!.textContent = players.size < MIN_PLAYERS ? `Need at least ${MIN_PLAYERS} players.` : "";
+    const start = q<HTMLButtonElement>("#start");
+    start.textContent = view.startLabel;
+    start.toggleAttribute("hidden", !view.showStart);
+    start.disabled = view.startDisabled;
+    q("#hint").textContent = view.needMore ?? "";
+    q("#hint").toggleAttribute("hidden", !view.needMore);
   };
-  return refresh;
+  return { refresh, toggle };
 }

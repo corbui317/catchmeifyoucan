@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { actionLabel, bindKey, bindPad, clearKey, DEFAULT_BINDINGS, keyLabel, normalizeBindings, padLabel, resetBindings } from "./bindings";
 
+describe("toggle lobby panel", () => {
+  it("defaults to L with no pad button", () => {
+    expect(DEFAULT_BINDINGS.keys.toggleLobby).toEqual(["KeyL", null]);
+    expect("toggleLobby" in DEFAULT_BINDINGS.pad).toBe(false);
+  });
+  it("can be rebound but not to a mouse button", () => {
+    expect(bindKey(DEFAULT_BINDINGS, "toggleLobby", 0, "KeyP").keys.toggleLobby[0]).toBe("KeyP");
+    expect(bindKey(DEFAULT_BINDINGS, "toggleLobby", 0, "Mouse1")).toBe(DEFAULT_BINDINGS);
+  });
+  it("swaps with the action already using the key", () => {
+    const b = bindKey(DEFAULT_BINDINGS, "toggleLobby", 0, "KeyV"); // V was quick chat
+    expect(b.keys.toggleLobby[0]).toBe("KeyV");
+    expect(b.keys.quickChat[0]).toBe("KeyL");
+  });
+});
+
 describe("bindings", () => {
   it("binds a key to a slot without touching the other slot", () => {
     const b = bindKey(DEFAULT_BINDINGS, "dive", 1, "KeyQ");
