@@ -20,11 +20,18 @@ function walk(start: PlayerState, ticks: number, move: Partial<PlayerInput>, hop
 }
 
 describe("stadium layout", () => {
-  it("is about 60 by 40, inside the circular border, and 10 s end to end", () => {
-    expect(STADIUM.halfLength * 2).toBe(60);
+  it("is about 80 by 40, inside the circular border, and 13 s end to end", () => {
+    expect(STADIUM.halfLength * 2).toBe(80);
     expect(STADIUM.halfWidth * 2).toBe(40);
     expect(Math.hypot(STADIUM.halfLength, STADIUM.halfWidth)).toBeLessThan(LOBBY_MAP.border!.innerRadius);
-    expect((STADIUM.halfLength * 2) / TUNING.moveSpeed).toBeCloseTo(10, 0);
+    expect((STADIUM.halfLength * 2) / TUNING.moveSpeed).toBeCloseTo(13, 0);
+  });
+
+  it("leaves about 19 units of floor behind each end zone, the field staying 40 by 20", () => {
+    const behind = STADIUM.halfLength - STADIUM.wallThickness - STADIUM.fieldHalfLength;
+    expect(behind).toBe(19);
+    for (const x of [-1, 1]) expect(surfaceHeight(MAP, x * (STADIUM.fieldHalfLength + behind / 2), 0)).toBe(0);
+    expect(STADIUM.endZoneDepth).toBe(5);
   });
 
   it("has a 40 by 20 flat field with a track around it", () => {
@@ -45,14 +52,15 @@ describe("stadium layout", () => {
     }
   });
 
-  it("puts the practice props and the pad in one end zone", () => {
-    const zoneMin = STADIUM.fieldHalfLength - STADIUM.endZoneDepth;
+  it("puts the practice props and the pad in the space behind the +x end zone", () => {
+    const behindMin = STADIUM.fieldHalfLength + STADIUM.trackWidth;
+    const behindMax = STADIUM.halfLength - STADIUM.wallThickness;
     const pad = padSites(MAP)[0]!;
-    expect(pad.x).toBeGreaterThan(zoneMin);
-    expect(pad.x).toBeLessThan(STADIUM.fieldHalfLength);
+    expect(pad.x).toBeGreaterThan(behindMin);
+    expect(pad.x).toBeLessThan(behindMax);
     const props = MAP.cover!.filter((c) => c.kind === "block");
     expect(props).toHaveLength(2);
-    for (const p of props) expect(p.kind === "block" && p.x > zoneMin && p.x < STADIUM.fieldHalfLength).toBe(true);
+    for (const p of props) expect(p.kind === "block" && p.x > behindMin && p.x < behindMax).toBe(true);
   });
 
   it("lets a player walk from spawn to the pad", () => {
