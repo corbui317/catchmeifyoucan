@@ -601,9 +601,9 @@ describe("lobby dashboard odds", () => {
 });
 
 describe("lobby practice props", () => {
-  it("shows one cycling pad in the lobby; touching it gives its pickup, and starting a round clears it", async () => {
+  it("shows the cycling pad and the three course pads in the lobby; touching it gives its pickup, and starting a round clears it", async () => {
     const { room, clients } = await roundRoom(2, 5);
-    expect(room.state.pads.length).toBe(1);
+    expect(room.state.pads.length).toBe(4);
     expect(room.state.pads[0]!.kind).toBe(PICKUP_TYPES[0]);
     const id = clients[0]!.sessionId;
     const pad = padSites(LOBBY_MAP)[0]!;

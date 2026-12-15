@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  LOBBY_MAP, MAP_1, MAP_2, NO_INPUT, PLAYER_SCALE, STADIUM, TICK_DT, coverBounds, createPlayerState, groundHeight, stepPlayer,
+  COURSE, LOBBY_MAP, MAP_1, MAP_2, NO_INPUT, PLAYER_SCALE, STADIUM, TICK_DT, coverBounds, createPlayerState, grappleTarget, groundHeight, stepPlayer, TUNING,
   type CoverDef, type MapDef,
 } from "@catchme/shared";
 import { mapBlockers, wallBlocker, borderBlocker, groundBlocker, coverBlocker } from "./blockers";
@@ -208,6 +208,41 @@ describe("lobby stadium", () => {
     expect(peak).toBeGreaterThan(STADIUM.rows * STADIUM.rowRise + 2); // both jumps happened
     const cameraTop = peak + 1.5 * PLAYER_SCALE + CAMERA_DISTANCE * Math.sin(MAX_PITCH) + CAMERA_RADIUS;
     expect(cameraTop).toBeLessThan(STADIUM.wallHeight);
+  });
+
+  const cameraAbove = (feetY: number) => feetY + 1.5 * PLAYER_SCALE + CAMERA_DISTANCE * Math.sin(MAX_PITCH) + CAMERA_RADIUS;
+  const courseTop = Math.max(COURSE.ledgeHeight, COURSE.grappleHeight, COURSE.topHeight);
+  const courseZ = COURSE.ladderBlockZ + COURSE.platformHalfZ + COURSE.gap + 3 * COURSE.platformHalfZ + 4 * COURSE.platformHalfZ;
+
+  it("keeps the camera under the walls from the top of the course, even after a double jump", () => {
+    // Standing on the highest platform, a jump and an air jump.
+    let s = createPlayerState({ x: -35, z: courseZ, y: courseTop, doubleJump: 1 });
+    let peak = s.y;
+    let airJumpAt = -1;
+    for (let n = 0; n < 120; n++) {
+      if (airJumpAt < 0 && n > 3 && s.vy <= 0) airJumpAt = n;
+      s = stepPlayer(s, { ...NO_INPUT, jump: n < 3 || (airJumpAt >= 0 && n < airJumpAt + 3) }, TICK_DT, LOBBY_MAP);
+      peak = Math.max(peak, s.y);
+    }
+    expect(peak).toBeGreaterThan(courseTop + 2); // both jumps happened
+    expect(cameraAbove(peak)).toBeLessThan(STADIUM.wallHeight);
+  });
+
+  it("keeps the camera under the walls from the top of the course after a grapple", () => {
+    // A grapple only lands on a roof, and nothing in the stadium is higher than the course's top.
+    const o = { x: -35, y: courseTop + TUNING.aimOriginHeight, z: courseZ };
+    let highest = 0;
+    for (let a = 0; a < 360; a += 5) {
+      for (let pitch = -0.6; pitch <= 1.3; pitch += 0.1) {
+        const dir = { x: Math.cos(a * Math.PI / 180) * Math.cos(pitch), y: Math.sin(pitch), z: Math.sin(a * Math.PI / 180) * Math.cos(pitch) };
+        const hit = grappleTarget(LOBBY_MAP, { origin: o, dir });
+        if (hit) highest = Math.max(highest, hit.land.y);
+      }
+    }
+    expect(highest).toBeGreaterThan(0); // the sweep latched onto something
+    expect(highest).toBeLessThanOrEqual(courseTop + 1e-6);
+    // Landed on the top, then a double jump: the camera is still under the walls.
+    expect(cameraAbove(highest + 2 * (TUNING.jumpVelocity ** 2) / (2 * TUNING.gravity))).toBeLessThan(STADIUM.wallHeight);
   });
 
   const blockers = mapBlockers(LOBBY_MAP);

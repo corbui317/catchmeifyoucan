@@ -22,7 +22,7 @@ interface Body {
 /**
  * Pickups in the lobby room: a practice pad that cycles through every pickup type in order, ignoring
  * the host's odds. Grabbing and using works as in a round (power-ups time out, one item slot, a full
- * slot leaves an item pad alone, the pistol stuns, the grapple pulls, smoke hides), but nothing counts. `clear` wipes everything when a round starts or ends.
+ * slot leaves an item pad alone (except a course pad, whose item replaces it), the pistol stuns, the grapple pulls, smoke hides), but nothing counts. `clear` wipes everything when a round starts or ends.
  * Driven by the room's fixed ticks.
  */
 export class LobbyPractice {
@@ -46,7 +46,7 @@ export class LobbyPractice {
     for (const c of this.smokes) c.left -= TICK_DT;
     for (let i = this.smokes.length - 1; i >= 0; i--) if (this.smokes[i]!.left <= 1e-9) this.smokes.splice(i, 1);
     this.pickups.step(TICK_DT);
-    const taken = this.pickups.collect(bodies, (id, kind) => !isItem(kind) || !this.items.has(id));
+    const taken = this.pickups.collect(bodies, (id, kind, pad) => !isItem(kind) || !this.items.has(id) || this.pickups.isFixed(pad));
     for (const t of taken) {
       if (isItem(t.kind)) this.items.set(t.playerId, t.kind);
       else this.powerUps.set(t.playerId, { type: t.kind, left: POWER_UP_SECONDS[t.kind] });
