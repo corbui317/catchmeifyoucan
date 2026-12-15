@@ -35,6 +35,8 @@ export interface InterfaceSettings {
   hideChat: boolean;
   /** Multiplier on the runner threat glow; 0 turns it off. */
   glowStrength: number;
+  /** The lobby panel is slid away to its tab. */
+  lobbyCollapsed: boolean;
 }
 export interface Settings {
   version: typeof SETTINGS_VERSION;
@@ -59,7 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audio: { master: 1, music: 0.4, sfx: 0.8, footsteps: 1, heartbeat: 1, muteAll: false },
   controls: { mouseSens: 1, invertY: false, padLookSens: 1, deadzone: 0.15 },
   video: { fov: 70, quality: "medium", showFps: false },
-  interface: { hideChat: false, glowStrength: 1 },
+  interface: { hideChat: false, glowStrength: 1, lobbyCollapsed: false },
   keybindings: DEFAULT_BINDINGS,
 };
 
@@ -107,6 +109,7 @@ export function normalizeSettings(raw: unknown): Settings {
     interface: {
       hideChat: bool(i.hideChat, di.hideChat),
       glowStrength: num(i.glowStrength, di.glowStrength, r.glowStrength.min, r.glowStrength.max),
+      lobbyCollapsed: bool(i.lobbyCollapsed, di.lobbyCollapsed),
     },
     keybindings: normalizeBindings(isObj(raw) ? raw.keybindings : null),
   };

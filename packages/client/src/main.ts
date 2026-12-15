@@ -6,7 +6,7 @@ import {
   PLAYER_RADIUS, type Hat, type PlayerState, type Vec3,
   hiddenBySmoke, smokeLanding,
 } from "@catchme/shared";
-import { GamepadSource, getBindings, getLastDevice, InputManager, KeyboardMouseSource, setBindings } from "./input";
+import { GamepadSource, getBindings, keyMatches, getLastDevice, InputManager, KeyboardMouseSource, setBindings } from "./input";
 import { OrbitCamera } from "./camera/orbit";
 import { mapBlockers } from "./camera/blockers";
 import { buildMapMeshes, CAMERA_FAR, disposeMapMeshes } from "./map-view";
@@ -218,7 +218,18 @@ async function main() {
   const myId = room.sessionId;
   hud.textContent = controlsHint(false, getBindings(), getLastDevice());
   const lobbyPlayers = new Map<string, LobbyPlayer>();
-  const refreshLobby = renderLobby(room, lobbyPlayers);
+  const lobbyPanel = renderLobby(room, lobbyPlayers, {
+    collapsed: () => settingsNow.interface.lobbyCollapsed,
+    setCollapsed: (c) => settingsMenu.patchInterface({ lobbyCollapsed: c }),
+  });
+  const refreshLobby = lobbyPanel.refresh;
+  addEventListener("keydown", (e) => {
+    if (e.repeat || !keyMatches(getBindings(), "toggleLobby", e.code)) return;
+    const t = e.target;
+    const typing = (t instanceof HTMLInputElement && !["range", "checkbox", "radio", "button", "color"].includes(t.type)) || t instanceof HTMLTextAreaElement;
+    if (typing || settingsMenu.open || dash.open || welcomeHoldsInput()) return;
+    lobbyPanel.toggle();
+  });
   const dash = setupDashboard(room);
   dashboardOpen = () => dash.open;
   settingsMenu.setRoom(roomInfo(room));

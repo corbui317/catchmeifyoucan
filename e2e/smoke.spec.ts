@@ -28,7 +28,7 @@ test("creates a room, joins it from a second page, and starts a round", async ({
   await host.click("#host");
   await expect(host).toHaveURL(/#room=[A-HJKMNP-Z]{6}$/);
   const code = host.url().split("#room=")[1]!;
-  await expect(host.locator("#count")).toHaveText("1");
+  await expect(host.locator("#title")).toHaveText("Lobby 1/8");
 
   const guest = await (await browser.newContext()).newPage();
   watchErrors(guest, errors);
@@ -38,7 +38,7 @@ test("creates a room, joins it from a second page, and starts a round", async ({
   await guest.click("#join");
 
   for (const page of [host, guest]) {
-    await expect(page.locator("#count")).toHaveText("2");
+    await expect(page.locator("#title")).toHaveText("Lobby 2/8");
     await expect(page.locator("#list")).toContainText("Host");
     await expect(page.locator("#list")).toContainText("Guest");
   }
@@ -72,7 +72,7 @@ test("the host picks Map 2 in the lobby and the round starts on it", async ({ br
   await open(host, "/");
   await host.fill("#nick", "Host");
   await host.click("#host");
-  await expect(host.locator("#count")).toHaveText("1");
+  await expect(host.locator("#title")).toHaveText("Lobby 1/8");
 
   // Map choice lives on the dashboard window (opened by F near the console); show it directly here.
   await host.evaluate(() => (document.getElementById("dashboard")!.style.display = "block"));
@@ -140,7 +140,7 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   await guest.fill("#nick", "Guest");
   await guest.fill("#code", code);
   await guest.click("#join");
-  await expect(guest.locator("#count")).toHaveText("2");
+  await expect(guest.locator("#title")).toHaveText("Lobby 2/8");
   await expect(guest.locator("#lobby #start")).toBeHidden();
 
   await host.click("#gear");
@@ -149,14 +149,14 @@ test("Leave room returns to the start menu, hands host on, and the player can re
   await expect(host.locator("#panel #host")).toBeVisible({ timeout: 20_000 }); // the page reloads
   await expect(host).not.toHaveURL(/room=/);
   await expect(host).toHaveURL(/\?from=test$/); // Leave keeps the rest of the address
-  await expect(guest.locator("#count")).toHaveText("1");
+  await expect(guest.locator("#title")).toHaveText("Lobby 1/8");
   await expect(guest.locator("#list")).not.toContainText("Host");
   await expect(guest.locator("#lobby #start")).toBeVisible(); // host passed to the guest
 
   // The leaver can join again from the menu.
   await host.fill("#code", code);
   await host.click("#join");
-  await expect(host.locator("#count")).toHaveText("2");
+  await expect(host.locator("#title")).toHaveText("Lobby 2/8");
   expect(errors).toEqual([]);
 });
 
@@ -202,5 +202,36 @@ test("Leave room skips the welcome screen", async ({ browser }) => {
   await page.click("#leave");
   await expect(page.locator("#panel #host")).toBeVisible({ timeout: 20_000 }); // the page reloads
   await expect(page.locator("#welcome")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("lobby panel collapses to a tab by click and by L, and remembers it after a reload", async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await (await browser.newContext()).newPage();
+  watchErrors(page, errors);
+  await open(page, "/");
+  await page.fill("#nick", "Host");
+  await page.click("#host");
+  await expect(page.locator("#title")).toHaveText("Lobby 1/8");
+  await expect(page.locator("#lobby #start")).toBeVisible();
+  await expect(page.locator("#lobbytab")).toBeHidden();
+
+  await page.click("#lobbytitle"); // collapse by click
+  await expect(page.locator("#lobbytab")).toBeVisible();
+  await expect(page.locator("#lobbytab")).toHaveText("◂");
+  await expect(page.locator("#lobby #start")).toBeHidden();
+  await page.click("#lobbytab"); // and back
+  await expect(page.locator("#lobby #start")).toBeVisible();
+
+  await page.keyboard.press("KeyL"); // collapse by key
+  await expect(page.locator("#lobbytab")).toBeVisible();
+  await page.reload();
+  await page.keyboard.press("Space");
+  await page.fill("#nick", "Host");
+  await page.click("#host");
+  await expect(page.locator("#title")).toHaveText("Lobby 1/8");
+  await expect(page.locator("#lobbytab")).toBeVisible(); // remembered
+  await page.keyboard.press("KeyL");
+  await expect(page.locator("#lobby #start")).toBeVisible();
   expect(errors).toEqual([]);
 });

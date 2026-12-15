@@ -30,6 +30,8 @@ export interface SettingsMenuOptions {
   gameSurface: HTMLElement;
 }
 
+const MOVEMENT: readonly Action[] = ["forward", "back", "left", "right"];
+
 /** Input types that take no typed text, so keys pressed on them are not typing. */
 const NOT_TEXT = new Set(["range", "checkbox", "radio", "button", "submit", "reset", "color"]);
 
@@ -241,7 +243,7 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
       } else {
         const fixed = document.createElement("span");
         fixed.className = "kbfixed";
-        fixed.textContent = "Stick";
+        fixed.textContent = MOVEMENT.includes(a) ? "Stick" : "—";
         row.append(fixed);
       }
       table.append(row);
@@ -396,6 +398,10 @@ export function mountSettingsMenu(opts: SettingsMenuOptions) {
       room = info;
       roomTabButton.hidden = false;
       if (currentTab === "Room") showTab("Room");
+    },
+    /** Change an Interface setting from outside the menu (the lobby panel's collapse), saved like any other. */
+    patchInterface(patch: Partial<InterfaceSettings>) {
+      setInterface(patch);
     },
     armLockLoss() {
       lockArmed = true;

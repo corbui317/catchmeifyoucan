@@ -2,7 +2,7 @@
 
 export const ACTIONS = [
   "forward", "back", "left", "right", "sprint", "jump", "dive", "slide", "use",
-  "quickChat", "interact", "spectatePrev", "spectateNext", "chat", "settings",
+  "quickChat", "interact", "spectatePrev", "spectateNext", "chat", "settings", "toggleLobby",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -10,7 +10,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   forward: "Move forward", back: "Move back", left: "Move left", right: "Move right",
   sprint: "Sprint", jump: "Jump", dive: "Dive", slide: "Slide", use: "Use item",
   quickChat: "Quick chat", interact: "Interact", spectatePrev: "Spectate previous",
-  spectateNext: "Spectate next", chat: "Open chat", settings: "Open settings",
+  spectateNext: "Spectate next", chat: "Open chat", settings: "Open settings", toggleLobby: "Toggle lobby panel",
 };
 
 /** Actions the gamepad can bind (sticks stay fixed: left moves, right looks). */
@@ -35,14 +35,14 @@ export const DEFAULT_BINDINGS: Bindings = {
     forward: ["KeyW", "ArrowUp"], back: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"],
     sprint: ["ShiftLeft", "ShiftRight"], jump: ["Space", null], dive: ["KeyE", "ControlLeft"], slide: ["KeyC", null],
     use: ["Mouse0", null], quickChat: ["KeyV", null], interact: ["KeyF", null],
-    spectatePrev: ["KeyZ", null], spectateNext: ["KeyX", null], chat: ["Enter", null], settings: [null, null],
+    spectatePrev: ["KeyZ", null], spectateNext: ["KeyX", null], chat: ["Enter", null], settings: [null, null], toggleLobby: ["KeyL", null],
   },
   pad: { sprint: 10, jump: 0, dive: 1, slide: 11, use: 5, quickChat: 3, interact: 3, spectatePrev: 4, spectateNext: 5, settings: 9 },
 };
 
 export const RESERVED_KEY = "Escape";
 /** Menu actions only listen to the keyboard, so a mouse button makes no sense for them. */
-const KEYBOARD_ONLY: readonly Action[] = ["chat", "settings"];
+const KEYBOARD_ONLY: readonly Action[] = ["chat", "settings", "toggleLobby"];
 export const canBindInput = (action: Action, code: string) =>
   code !== RESERVED_KEY && code.length > 0 && !(KEYBOARD_ONLY.includes(action) && isMouseCode(code));
 export const isMouseCode = (code: string) => /^Mouse[0-4]$/.test(code);
