@@ -159,7 +159,7 @@ input.nav-focus, select.nav-focus { outline-offset: 2px; }
   #lobby.collapsed .lobby-body { transition: visibility 0s 0.28s; }
 }
 .lobby-body { padding: 14px 18px 16px; background: var(--paper); border: 3px solid var(--ink); border-radius: 14px; box-shadow: 4px 4px 0 var(--ink); }
-#lobbytab { position: absolute; right: 100%; top: 0; width: 36px; padding: 10px 0; writing-mode: vertical-rl; display: none; border-radius: 12px 0 0 12px; white-space: nowrap; }
+#lobbytab { position: absolute; right: 100%; top: 0; width: 36px; height: 44px; padding: 0; font-size: 20px; display: none; border-radius: 12px 0 0 12px; }
 #lobby.collapsed #lobbytab { display: block; }
 #lobby .lobby-title { all: unset; display: flex; align-items: center; gap: 8px; cursor: pointer; font: 700 22px var(--font); color: var(--ink); width: 100%; }
 #lobby .lobby-title:hover { filter: brightness(1.15); }

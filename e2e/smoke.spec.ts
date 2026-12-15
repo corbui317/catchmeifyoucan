@@ -218,7 +218,7 @@ test("lobby panel collapses to a tab by click and by L, and remembers it after a
 
   await page.click("#lobbytitle"); // collapse by click
   await expect(page.locator("#lobbytab")).toBeVisible();
-  await expect(page.locator("#lobbytab")).toContainText("Lobby 1/8");
+  await expect(page.locator("#lobbytab")).toHaveText("◂");
   await expect(page.locator("#lobby #start")).toBeHidden();
   await page.click("#lobbytab"); // and back
   await expect(page.locator("#lobby #start")).toBeVisible();

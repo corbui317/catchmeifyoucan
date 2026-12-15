@@ -81,7 +81,7 @@ describe("collapsed", () => {
     const v = panelView(input({ collapsed: true }));
     expect(v.collapsed).toBe(true);
     expect(v.arrow).toBe("▸");
-    expect(v.tabLabel).toBe("◂ Lobby 2/8");
+    expect(v.tabLabel).toBe("◂"); // arrow only, no text
     expect(v.showStart).toBe(false);
   });
 });

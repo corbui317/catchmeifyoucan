@@ -50,7 +50,7 @@ export interface PanelView {
   collapsed: boolean;
   /** ▾ when open (click to collapse), ▸ when collapsed. */
   arrow: string;
-  /** Text of the vertical tab that stays on screen while collapsed. */
+  /** Just an arrow on the tab that stays on screen while collapsed. */
   tabLabel: string;
   rows: PanelRow[];
   settings: { label: string; value: string }[];
@@ -89,7 +89,7 @@ export function panelView(i: PanelInput): PanelView {
     subtitle: scored ? `After round ${i.roundsPlayed}` : "",
     collapsed: i.collapsed,
     arrow: i.collapsed ? "▸" : "▾",
-    tabLabel: `◂ ${title}`,
+    tabLabel: "◂",
     rows,
     settings: [
       { label: "Map", value: i.mapName },

@@ -214,6 +214,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>, opts:
     });
     lobby.classList.toggle("collapsed", view.collapsed);
     q("#lobbytab").textContent = view.tabLabel;
+    q("#lobbytab").setAttribute("aria-label", `Show ${view.title}`);
     q("#lobbyarrow").textContent = view.arrow;
     q("#title").textContent = view.title;
     q("#subtitle").textContent = view.subtitle;
