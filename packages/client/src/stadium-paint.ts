@@ -38,14 +38,14 @@ export interface PaintRect {
 
 /** A flat filled polygon on the floor (a convex outline, in order around its edge). */
 export interface PaintPolygon {
-  points: Array<{ x: number; z: number }>;
+  points: Point[];
   color: number;
   layer: number;
 }
 
 /** A flat line of `width` along a polyline on the floor, for the curved lane lines. */
 export interface PaintStrip {
-  points: Array<{ x: number; z: number }>;
+  points: Point[];
   width: number;
   color: number;
   layer: number;
@@ -58,37 +58,38 @@ const STRAIGHT_STEP = 2;
 /** Segments around each rounded quarter turn. */
 const CORNER_SEGMENTS = 12;
 
+/** A point on the floor. */
+type Point = { x: number; z: number };
+
+/** Adds the points of a straight side from `from` up to (not including) `to`, in pieces at most STRAIGHT_STEP long. */
+function pushSide(pts: Point[], from: Point, to: Point): void {
+  const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / STRAIGHT_STEP));
+  for (let i = 1; i < n; i++) pts.push({ x: from.x + ((to.x - from.x) * i) / n, z: from.z + ((to.z - from.z) * i) / n });
+}
+
 /** The outline of a rectangle (`halfX` by `halfZ`) with all four corners rounded to `radius`, in order around its edge. */
-function roundedRectOutline(halfX: number, halfZ: number, radius: number): Array<{ x: number; z: number }> {
+function roundedRectOutline(halfX: number, halfZ: number, radius: number): Point[] {
   const cx = halfX - radius;
   const cz = halfZ - radius;
-  const pts: Array<{ x: number; z: number }> = [];
+  const pts: Point[] = [];
   // Each corner sweeps a quarter turn around its own center: (+x,+z) from 0 degrees, then 90, 180 and 270.
   for (const [sx, sz, startDeg] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] as const) {
-    const arc: Array<{ x: number; z: number }> = [];
+    const arc: Point[] = [];
     for (let i = 0; i <= CORNER_SEGMENTS; i++) {
       const a = ((startDeg + (90 * i) / CORNER_SEGMENTS) * Math.PI) / 180;
       arc.push({ x: sx * cx + radius * Math.cos(a), z: sz * cz + radius * Math.sin(a) });
     }
-    // The straight side from the previous corner's end to this corner's start, in short pieces.
-    const prev = pts.at(-1);
-    if (prev) {
-      const first = arc[0]!;
-      const n = Math.max(1, Math.ceil(Math.hypot(first.x - prev.x, first.z - prev.z) / STRAIGHT_STEP));
-      for (let i = 1; i < n; i++) pts.push({ x: prev.x + ((first.x - prev.x) * i) / n, z: prev.z + ((first.z - prev.z) * i) / n });
-    }
+    // The straight side from the previous corner's end to this corner's start.
+    if (pts.length) pushSide(pts, pts.at(-1)!, arc[0]!);
     pts.push(...arc);
   }
   // Close the loop with the last side back to the first corner.
-  const last = pts.at(-1)!;
-  const first = pts[0]!;
-  const n = Math.max(1, Math.ceil(Math.hypot(first.x - last.x, first.z - last.z) / STRAIGHT_STEP));
-  for (let i = 1; i < n; i++) pts.push({ x: last.x + ((first.x - last.x) * i) / n, z: last.z + ((first.z - last.z) * i) / n });
+  pushSide(pts, pts.at(-1)!, pts[0]!);
   return pts;
 }
 
 /** Whether a point is strictly inside the playing field (end zones included). */
-const onField = (p: { x: number; z: number }): boolean =>
+const onField = (p: Point): boolean =>
   Math.abs(p.x) < STADIUM.fieldHalfLength - 1e-6 && Math.abs(p.z) < STADIUM.fieldHalfWidth - 1e-6;
 
 /**
@@ -110,7 +111,7 @@ export function stadiumTrackPlan(): { slab: PaintPolygon; lanes: PaintStrip[] } 
     // Start the walk on a point off the field, then split wherever the line dips onto it.
     const at = loop.findIndex((p) => !onField(p));
     const ordered = [...loop.slice(at), ...loop.slice(0, at)];
-    let run: Array<{ x: number; z: number }> = [];
+    let run: Point[] = [];
     const flush = () => {
       if (run.length > 1) lanes.push({ points: run, width: LINE_WIDTH, color: LINE_COLOR, layer: 2, lane });
       run = [];
