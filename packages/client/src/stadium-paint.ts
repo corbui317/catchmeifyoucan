@@ -56,7 +56,7 @@ export interface PaintStrip {
 /** Straight stretches of a rounded outline are cut into pieces at most this long. */
 const STRAIGHT_STEP = 2;
 /** Segments around each rounded quarter turn. */
-const CORNER_SEGMENTS = 12;
+const CORNER_SEGMENTS = 24;
 
 /** A point on the floor. */
 type Point = { x: number; z: number };
@@ -88,14 +88,10 @@ function roundedRectOutline(halfX: number, halfZ: number, radius: number): Point
   return pts;
 }
 
-/** Whether a point is strictly inside the playing field (end zones included). */
-const onField = (p: Point): boolean =>
-  Math.abs(p.x) < STADIUM.fieldHalfLength - 1e-6 && Math.abs(p.z) < STADIUM.fieldHalfWidth - 1e-6;
-
 /**
  * The running track: one rounded slab out to the track's outer edge (the field is painted over its
- * middle) and the lane lines, which curve around the corners on the same center as the outer edge.
- * A line is not drawn where it would cross the field's square corners.
+ * middle) and the lane lines, closed loops that curve around the corners on the same center as the
+ * outer edge. The track is wide enough that the field's square corners stay inside the innermost loop.
  */
 export function stadiumTrackPlan(): { slab: PaintPolygon; lanes: PaintStrip[] } {
   const s = STADIUM;
@@ -108,19 +104,7 @@ export function stadiumTrackPlan(): { slab: PaintPolygon; lanes: PaintStrip[] } 
   for (let lane = 1; lane <= LANES; lane++) {
     const inset = (s.trackWidth * lane) / LANES;
     const loop = roundedRectOutline(s.fieldHalfLength + inset, s.fieldHalfWidth + inset, s.trackCornerRadius - (s.trackWidth - inset));
-    // Start the walk on a point off the field, then split wherever the line dips onto it.
-    const at = loop.findIndex((p) => !onField(p));
-    const ordered = [...loop.slice(at), ...loop.slice(0, at)];
-    let run: Point[] = [];
-    const flush = () => {
-      if (run.length > 1) lanes.push({ points: run, width: LINE_WIDTH, color: LINE_COLOR, layer: 2, lane });
-      run = [];
-    };
-    for (const p of [...ordered, ordered[0]!]) {
-      if (onField(p)) flush();
-      else run.push(p);
-    }
-    flush();
+    lanes.push({ points: [...loop, loop[0]!], width: LINE_WIDTH, color: LINE_COLOR, layer: 2, lane });
   }
   return { slab, lanes };
 }

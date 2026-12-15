@@ -741,18 +741,26 @@ export const MAP_2: MapDef = buildTerracedBowlMap();
  * built from the same pieces as the round maps.
  */
 export const STADIUM = {
-  /** Half the overall length (x) and width (z): the stadium is 80 by 40, with about 19 units of floor behind each end zone. */
+  /** Half the overall length (x) and width (z): the stadium is 80 by 48, with about 19 units of floor behind each end zone. */
   halfLength: 40,
-  halfWidth: 20,
+  halfWidth: 24,
   /** Half the length and width of the field, end zones included (40 by 20). */
   fieldHalfLength: 20,
   fieldHalfWidth: 10,
   /** Depth of each end zone, measured in from the field's ends. */
   endZoneDepth: 5,
-  /** Distance from the field's side to the first bleacher row: the running track. */
-  trackWidth: 2,
-  /** Radius of the track's four outer corners (the field and end zones stay rectangles). */
-  trackCornerRadius: 6,
+  /**
+   * Distance from the field's side to the first bleacher row: the running track. Wide enough that
+   * the field's square corners sit inside the innermost lane line's curve (see trackCornerRadius).
+   */
+  trackWidth: 6,
+  /**
+   * Radius of the track's four outer corners; the lane lines inside are concentric curves, each one
+   * track-lane narrower. It must stay above the track width plus the field corner's distance from
+   * the curves' center, or the field corners would poke through the inner lane lines. The field
+   * and end zones stay rectangles.
+   */
+  trackCornerRadius: 10,
   /** Bleacher rows per long side, filling the space between the track and the back wall; each `rowRise` higher than the one before. */
   rows: 5,
   rowRise: 0.9,
@@ -765,7 +773,7 @@ export const STADIUM = {
    */
   wallHeight: 22,
   /** Radius of the outer safety border: just outside the stadium's corners. */
-  borderRadius: 46,
+  borderRadius: 48,
 } as const;
 
 /** Where the practice props stand: the middle of the floor behind the +x end zone (between the track and the fence). */
