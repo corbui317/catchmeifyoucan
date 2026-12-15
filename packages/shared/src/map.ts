@@ -741,16 +741,18 @@ export const MAP_2: MapDef = buildTerracedBowlMap();
  * built from the same pieces as the round maps.
  */
 export const STADIUM = {
-  /** Half the overall length (x) and width (z): the stadium is 60 by 40. */
-  halfLength: 30,
+  /** Half the overall length (x) and width (z): the stadium is 80 by 40, with about 19 units of floor behind each end zone. */
+  halfLength: 40,
   halfWidth: 20,
   /** Half the length and width of the field, end zones included (40 by 20). */
   fieldHalfLength: 20,
   fieldHalfWidth: 10,
-  /** Depth of each end zone, measured in from the field's ends. The practice props stand in the +x one. */
+  /** Depth of each end zone, measured in from the field's ends. */
   endZoneDepth: 5,
   /** Distance from the field's side to the first bleacher row: the running track. */
   trackWidth: 2,
+  /** Radius of the track's four outer corners (the field and end zones stay rectangles). */
+  trackCornerRadius: 6,
   /** Bleacher rows per long side, filling the space between the track and the back wall; each `rowRise` higher than the one before. */
   rows: 5,
   rowRise: 0.9,
@@ -763,11 +765,11 @@ export const STADIUM = {
    */
   wallHeight: 22,
   /** Radius of the outer safety border: just outside the stadium's corners. */
-  borderRadius: 38,
+  borderRadius: 46,
 } as const;
 
-/** Where the practice props stand: the middle of the +x end zone. */
-const END_ZONE_X = STADIUM.fieldHalfLength - STADIUM.endZoneDepth / 2;
+/** Where the practice props stand: the middle of the floor behind the +x end zone (between the track and the fence). */
+const PROPS_X = (STADIUM.fieldHalfLength + STADIUM.trackWidth + STADIUM.halfLength - STADIUM.wallThickness) / 2;
 
 /** A flat wall piece of the stadium, `halfLength` along its `angle`, standing on the floor. */
 function stadiumWall(x: number, z: number, angle: number, halfLength: number, halfThickness: number, height: number, walkableTop = false): WallDef {
@@ -806,9 +808,9 @@ function buildGoalposts(): PillarDef[] {
   return posts;
 }
 
-/** Practice block standing in the +x end zone, its long axis along z, at `z`. */
+/** Practice block standing behind the +x end zone, its long axis along z, at `z`. */
 function lobbyBlock(z: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
-  return { kind: "block", x: END_ZONE_X, z, angle: Math.PI / 2, halfX: 2.2, halfZ: 0.6, cornerRadius: 0.4, height: 2.5, walkableTop: true, ...extra };
+  return { kind: "block", x: PROPS_X, z, angle: Math.PI / 2, halfX: 2.2, halfZ: 0.6, cornerRadius: 0.4, height: 2.5, walkableTop: true, ...extra };
 }
 
 const stadiumRings: RingDef[] = [{ innerRadius: 0, outerRadius: STADIUM.borderRadius, y: 0 }];
@@ -821,10 +823,10 @@ const stadiumCover: CoverDef[] = [
 ];
 
 /**
- * The lobby: a shrunken football stadium, about 60 by 40 units, where everyone stands whenever no
- * round is running (about 10 s to run from end to end). A flat field with a running track around
+ * The lobby: a shrunken football stadium, about 80 by 40 units, where everyone stands whenever no
+ * round is running (about 13 s to run from end to end). A flat field with a running track around
  * it, stepped bleachers on both long sides, tall walls and fences all round, and solid goalposts.
- * In the +x end zone stand practice props that follow the same rules as the maps: a slide
+ * Behind the +x end zone stand practice props that follow the same rules as the maps: a slide
  * opening, a ladder to a roof, and a pad that cycles through every pickup type. Not a playable
  * round map, so it is not in MAPS. The circular border is only an outer safety limit.
  */
@@ -842,7 +844,7 @@ export const LOBBY_MAP: MapDef = {
   /** Players spawn on a small circle around midfield. */
   runnerSpawnRadius: 3,
   chaserSpawn: { x: 0, z: 0 },
-  padSpots: [{ x: END_ZONE_X, z: 0 }],
+  padSpots: [{ x: PROPS_X, z: 0 }],
 };
 
 /** Where player `index` of `count` stands in the lobby: around midfield. */

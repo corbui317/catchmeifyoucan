@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { toonGradient } from "./toon";
-import { buildStadiumPaint, hasStadiumPaint } from "./stadium-paint";
+import { bleacherRowColor, buildStadiumPaint, hasStadiumPaint } from "./stadium-paint";
 import { coverBounds, groundHeight, type CoverDef, type LadderDef, type MapDef, type OpeningDef, type RingDef } from "@catchme/shared";
 
 /** Camera far plane: covers a map of at least 260 units across from any viewpoint. No fog is used. */
@@ -280,7 +280,7 @@ export const codeBuiltMapVisuals: MapVisualProvider = {
       }
       const size = [w.halfLength * 2, w.height, w.halfThickness * 2] as const;
       const radius = Math.min(BEVEL, ...size.map((s) => s / 2.01));
-      const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), WALL_COLOR);
+      const mesh = toonMesh(new RoundedBoxGeometry(size[0], size[1], size[2], 3, radius), bleacherRowColor(map, w) ?? WALL_COLOR);
       mesh.position.set(w.x, baseY + w.height / 2, w.z);
       mesh.rotation.y = -w.angle;
       group.add(mesh);

@@ -103,10 +103,11 @@ describe("LobbyPractice", () => {
 
   it("pulls with the grapple toward a roof", () => {
     const p = new LobbyPractice();
-    const players = pair();
     const roof = LOBBY_MAP.cover!.find((c) => c.walkableTop)!;
     const b = coverBounds(roof);
-    const o = { x: 0, y: TUNING.aimOriginHeight, z: 0 };
+    // The props stand behind the +x end zone, so shoot from a few units in front of them.
+    const players = new Map([["a", createPlayerState({ x: b.x - 8, y: 0, z: b.z, faceX: 1, faceZ: 0 })]]);
+    const o = { x: b.x - 8, y: TUNING.aimOriginHeight, z: b.z };
     const t = { x: b.x, y: roof.height - 0.3, z: b.z };
     const len = Math.hypot(t.x - o.x, t.y - o.y, t.z - o.z);
     p.items.set("a", "grapple");
