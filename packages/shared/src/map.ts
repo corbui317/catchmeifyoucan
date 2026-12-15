@@ -778,6 +778,18 @@ function stadiumWall(x: number, z: number, angle: number, halfLength: number, ha
   return { x, z, angle, halfLength, halfThickness, height, ...(walkableTop ? { walkableTop } : { grappleProof: true }) };
 }
 
+/**
+ * The course's partition: a tall wall across the whole width of the stadium with one slide-only
+ * opening. A wall (not cover), so it can't be grappled and nothing can be walked or jumped over it.
+ */
+function buildCoursePartition(): WallDef {
+  const c = COURSE;
+  return {
+    x: c.wallX, z: 0, angle: Math.PI / 2, halfLength: STADIUM.halfWidth - STADIUM.wallThickness, halfThickness: c.wallHalfThickness,
+    height: c.wallHeight, grappleProof: true, openings: [{ center: c.openingZ, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }],
+  };
+}
+
 function buildStadiumWalls(): WallDef[] {
   const s = STADIUM;
   const walls: WallDef[] = [];
@@ -848,17 +860,12 @@ function courseBlock(zCenter: number, height: number, extra: Partial<RoundedBloc
   };
 }
 
-/** The course's pieces: partition, ladder block, platform after the gap, end platform. */
+/** The course's platforms: the ladder block, the platform after the gap, and the end platform. */
 function buildCourseCover(): CoverDef[] {
   const c = COURSE;
   const ladderEdge = c.ladderBlockZ + c.platformHalfZ;
   const afterGapZ = ladderEdge + c.gap + c.platformHalfZ;
   return [
-    {
-      kind: "block", x: c.wallX, z: 0, angle: Math.PI / 2, halfX: STADIUM.halfWidth - STADIUM.wallThickness, halfZ: c.wallHalfThickness,
-      cornerRadius: 0.2, height: c.wallHeight, grappleProof: true,
-      openings: [{ center: c.openingZ, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }],
-    },
     courseBlock(c.ladderBlockZ, c.ladderBlockHeight),
     courseBlock(afterGapZ, c.ladderBlockHeight),
     courseBlock(afterGapZ + 2 * c.platformHalfZ, c.endHeight),
@@ -888,7 +895,7 @@ export const LOBBY_MAP: MapDef = {
   defaultRoundSeconds: 0,
   rings: stadiumRings,
   ramps: [],
-  walls: buildStadiumWalls(),
+  walls: [...buildStadiumWalls(), buildCoursePartition()],
   cover: stadiumCover,
   ladders: [
     ladderOnCover({ rings: stadiumRings, ramps: [] }, stadiumCover[1]!, Math.PI, 1.4),

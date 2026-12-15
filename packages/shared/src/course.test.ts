@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  COURSE, LOBBY_MAP, NO_INPUT, STADIUM, TICK_DT, createPlayerState, spawnState, stepPlayer, surfaceHeight,
+  COURSE, LOBBY_MAP, NO_INPUT, STADIUM, TICK_DT, TUNING, grappleTarget, createPlayerState, spawnState, stepPlayer, surfaceHeight,
   type PlayerInput, type PlayerState,
 } from "./index";
 
@@ -53,8 +53,8 @@ describe("obstacle course part 1", () => {
   it("is behind the -x end zone, clear of spawn, the field and the practice props", () => {
     const behindEndZone = -(STADIUM.fieldHalfLength + STADIUM.trackWidth);
     const pieces = MAP.cover!.filter((c) => c.kind === "block" && c.x < 0);
-    expect(pieces.length).toBe(4);
-    for (const c of pieces) if (c.kind === "block") expect(c.x + (c.angle === 0 ? c.halfX : c.halfZ)).toBeLessThan(behindEndZone);
+    expect(pieces.length).toBe(3);
+    for (const c of pieces) if (c.kind === "block") expect(c.x + c.halfX).toBeLessThan(behindEndZone);
     expect(COURSE.wallX).toBeLessThan(-(STADIUM.fieldHalfLength + STADIUM.trackWidth + 3));
   });
 
@@ -115,5 +115,14 @@ describe("obstacle course part 1", () => {
     const s = run(createPlayerState({ x: roomX, z: roofEdge + 2, y: COURSE.ladderBlockHeight }), 120, () => ({}));
     expect(s.y).toBe(0);
     expect(Math.abs(s.x)).toBeLessThan(STADIUM.halfLength - STADIUM.wallThickness);
+  });
+});
+
+describe("course partition", () => {
+  it("can't be grappled", () => {
+    const origin = { x: COURSE.wallX + 6, y: TUNING.aimOriginHeight, z: 0 };
+    for (let pitch = -0.2; pitch <= 0.3; pitch += 0.1) {
+      expect(grappleTarget(MAP, { origin, dir: { x: -Math.cos(pitch), y: Math.sin(pitch), z: 0 } })).toBeUndefined();
+    }
   });
 });

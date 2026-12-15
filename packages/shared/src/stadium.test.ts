@@ -108,7 +108,7 @@ describe("bleachers", () => {
 });
 
 describe("walls and fences", () => {
-  const tall = MAP.walls.filter((w) => !w.walkableTop);
+  const tall = MAP.walls.filter((w) => !w.walkableTop && w.height === STADIUM.wallHeight);
   it("are taller than a double jump from the top row, and have no walkable tops", () => {
     const jump = (TUNING.jumpVelocity ** 2) / (2 * TUNING.gravity);
     expect(tall).toHaveLength(4);
