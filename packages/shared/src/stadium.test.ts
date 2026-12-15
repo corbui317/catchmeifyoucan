@@ -58,7 +58,7 @@ describe("stadium layout", () => {
     const pad = padSites(MAP)[0]!;
     expect(pad.x).toBeGreaterThan(behindMin);
     expect(pad.x).toBeLessThan(behindMax);
-    const props = MAP.cover!.filter((c) => c.kind === "block");
+    const props = MAP.cover!.filter((c) => c.kind === "block" && c.x > 0);
     expect(props).toHaveLength(2);
     for (const p of props) expect(p.kind === "block" && p.x > behindMin && p.x < behindMax).toBe(true);
   });

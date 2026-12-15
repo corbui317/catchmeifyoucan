@@ -815,12 +815,64 @@ function lobbyBlock(z: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlo
 
 const stadiumRings: RingDef[] = [{ innerRadius: 0, outerRadius: STADIUM.borderRadius, y: 0 }];
 
-/** Practice props and goalposts: a block with a slide-only opening, a block with a ladder, and the goalposts. */
+/**
+ * The obstacle course (part 1) in the space behind the -x end zone. A tall partition wall closes the
+ * space off from the floor except for one slide-only opening, so the way in is a slide. Behind it, a
+ * block with a ladder leads up to a roof, a gap only a sprinting jump clears, and a step up to the
+ * end platform (about 4 high). Every platform is at least 3 wide and too high to jump onto from the
+ * floor or the bleachers, so each stage has to be passed.
+ */
+export const COURSE = {
+  /** The partition wall's center x, thickness and height; it spans the whole width, back wall to back wall. */
+  wallX: -30.5,
+  wallHalfThickness: 0.6,
+  wallHeight: 7,
+  /** Where the slide opening is along the partition (z). */
+  openingZ: -8,
+  /** Platforms stand in the room behind the partition: x from `roomMinX` to `roomMaxX`, 3 wide along z. */
+  roomMinX: -38,
+  roomMaxX: -32,
+  platformHalfZ: 1.5,
+  /** Ladder block, the roof it leads to, the gap beyond it, and the end platform. */
+  ladderBlockZ: -4,
+  ladderBlockHeight: 3,
+  gap: 5,
+  endHeight: 4,
+} as const;
+
+function courseBlock(zCenter: number, height: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
+  const c = COURSE;
+  return {
+    kind: "block", x: (c.roomMinX + c.roomMaxX) / 2, z: zCenter, angle: 0, halfX: (c.roomMaxX - c.roomMinX) / 2, halfZ: c.platformHalfZ,
+    cornerRadius: 0.4, height, walkableTop: true, ...extra,
+  };
+}
+
+/** The course's pieces: partition, ladder block, platform after the gap, end platform. */
+function buildCourseCover(): CoverDef[] {
+  const c = COURSE;
+  const ladderEdge = c.ladderBlockZ + c.platformHalfZ;
+  const afterGapZ = ladderEdge + c.gap + c.platformHalfZ;
+  return [
+    {
+      kind: "block", x: c.wallX, z: 0, angle: Math.PI / 2, halfX: STADIUM.halfWidth - STADIUM.wallThickness, halfZ: c.wallHalfThickness,
+      cornerRadius: 0.2, height: c.wallHeight, grappleProof: true,
+      openings: [{ center: c.openingZ, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }],
+    },
+    courseBlock(c.ladderBlockZ, c.ladderBlockHeight),
+    courseBlock(afterGapZ, c.ladderBlockHeight),
+    courseBlock(afterGapZ + 2 * c.platformHalfZ, c.endHeight),
+  ];
+}
+
+/** Practice props, goalposts and the obstacle course: a block with a slide-only opening, a block with a ladder, and the goalposts. */
 const stadiumCover: CoverDef[] = [
   lobbyBlock(-6.5, { openings: [{ center: 0, halfWidth: OPENING_HALF_WIDTH, clearance: OPENING_CLEARANCE }] }),
   lobbyBlock(6.5),
   ...buildGoalposts(),
+  ...buildCourseCover(),
 ];
+const courseLadderBlock = stadiumCover[stadiumCover.length - 3]!;
 
 /**
  * The lobby: a shrunken football stadium, about 80 by 40 units, where everyone stands whenever no
@@ -838,7 +890,10 @@ export const LOBBY_MAP: MapDef = {
   ramps: [],
   walls: buildStadiumWalls(),
   cover: stadiumCover,
-  ladders: [ladderOnCover({ rings: stadiumRings, ramps: [] }, stadiumCover[1]!, Math.PI, 1.4)],
+  ladders: [
+    ladderOnCover({ rings: stadiumRings, ramps: [] }, stadiumCover[1]!, Math.PI, 1.4),
+    ladderOnCover({ rings: stadiumRings, ramps: [] }, courseLadderBlock, -Math.PI / 2, 1.4),
+  ],
   outerRadius: STADIUM.borderRadius,
   border: { innerRadius: STADIUM.borderRadius, thickness: 0.6, height: 1.2 },
   /** Players spawn on a small circle around midfield. */

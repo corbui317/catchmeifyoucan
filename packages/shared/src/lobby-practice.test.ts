@@ -12,7 +12,7 @@ const onPad = () => {
 
 describe("lobby room props", () => {
   it("has a ladder, a slide opening and one pad", () => {
-    expect(LOBBY_MAP.ladders?.length).toBe(1);
+    expect(LOBBY_MAP.ladders?.length).toBe(2); // the practice ladder and the course ladder
     expect(LOBBY_MAP.cover?.some((c) => c.openings?.length)).toBe(true);
     expect(padSites(LOBBY_MAP)).toHaveLength(1);
   });
