@@ -150,11 +150,14 @@ describe("openings", () => {
 
 describe("ladder meshes", () => {
   it("builds a rail-and-rung ladder at each of Map 2's ladders, standing on its foot", () => {
-    const withLadders = new THREE.Box3().setFromObject(buildMapMeshes(MAP_2));
-    const without = new THREE.Box3().setFromObject(buildMapMeshes({ ...MAP_2, ladders: [] }));
+    // Build each map once: a Map 2 build is the slow part of this test.
+    const withLaddersMap = buildMapMeshes(MAP_2);
+    const withoutMap = buildMapMeshes({ ...MAP_2, ladders: [] });
+    const withLadders = new THREE.Box3().setFromObject(withLaddersMap);
+    const without = new THREE.Box3().setFromObject(withoutMap);
     expect(without.max.y).toBeLessThanOrEqual(withLadders.max.y);
-    const countWith = meshes(buildMapMeshes(MAP_2)).length;
-    const countWithout = meshes(buildMapMeshes({ ...MAP_2, ladders: [] })).length;
+    const countWith = meshes(withLaddersMap).length;
+    const countWithout = meshes(withoutMap).length;
     expect(countWith).toBeGreaterThan(countWithout + MAP_2.ladders!.length * 4);
   });
 });

@@ -537,10 +537,13 @@ describe("Map 1 spawns", () => {
 
 
 describe("body-aware ledges", () => {
+  // Highest ground under the body's rim, sampled every 5°. Finer sampling only finds overlaps under a
+  // millimetre deep (0.4 m radius) and made the cliff sweep below time out on slow CI runners.
+  const RIM_SAMPLES = 72;
   const maxUnder = (x: number, z: number) => {
     let m = groundHeight(MAP_1, x, z);
-    for (let i = 0; i < 360; i++) {
-      const a = (i / 360) * Math.PI * 2;
+    for (let i = 0; i < RIM_SAMPLES; i++) {
+      const a = (i / RIM_SAMPLES) * Math.PI * 2;
       m = Math.max(m, groundHeight(MAP_1, x + Math.cos(a) * (PLAYER_RADIUS - 0.02), z + Math.sin(a) * (PLAYER_RADIUS - 0.02)));
     }
     return m;
@@ -558,7 +561,8 @@ describe("body-aware ledges", () => {
         }
       }
     }
-  });
+    // 96 runs of 6 s of real simulation: about 1 s on a dev machine, about 3x that on a busy CI runner.
+  }, 15_000);
 
   it("keeps the body clear of a ramp flank", () => {
     const r = MAP_1.ramps[0]!;
