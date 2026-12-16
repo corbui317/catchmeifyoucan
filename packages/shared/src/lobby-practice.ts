@@ -1,5 +1,5 @@
 import { TICK_DT, TUNING } from "./config";
-import { LOBBY_MAP } from "./map";
+import { COURSE_BUTTON, LOBBY_MAP } from "./map";
 import { useItem, type ItemEvent } from "./items";
 import { rayHitsPlayer, type ShotRay } from "./pistol";
 import type { PlayerInput, PlayerState } from "./sim";
@@ -32,9 +32,11 @@ export class LobbyPractice {
   /** Smoke clouds in the lobby, each with the seconds it has left. */
   readonly smokes: SmokeCloud[] = [];
   private readonly useHeld = new Set<string>();
+  /** Seconds the course's finish button stays down; it can fire when this is 0. */
+  buttonLeft = 0;
 
-  /** Advance timers one tick and hand the pad to whoever touches it. Returns pickups taken and players whose power-up ran out. */
-  step(bodies: ReadonlyMap<string, Body>): { taken: PadTaken[]; expired: string[] } {
+  /** Advance timers one tick and hand the pad to whoever touches it. Returns pickups taken, players whose power-up ran out and, when the course's finish button fired this tick, who pressed it. */
+  step(bodies: ReadonlyMap<string, Body>): { taken: PadTaken[]; expired: string[]; pressed?: string } {
     const expired: string[] = [];
     for (const [id, p] of [...this.powerUps]) {
       p.left -= TICK_DT;
@@ -51,7 +53,21 @@ export class LobbyPractice {
       if (isItem(t.kind)) this.items.set(t.playerId, t.kind);
       else this.powerUps.set(t.playerId, { type: t.kind, left: POWER_UP_SECONDS[t.kind] });
     }
-    return { taken, expired };
+    return { taken, expired, pressed: this.stepButton(bodies) };
+  }
+
+  /** Count the finish button's cooldown down; once up, the first player standing on it presses it. */
+  private stepButton(bodies: ReadonlyMap<string, Body>): string | undefined {
+    this.buttonLeft = Math.max(0, this.buttonLeft - TICK_DT);
+    if (this.buttonLeft > 1e-9) return undefined;
+    for (const [id, b] of bodies) {
+      const dy = b.y - COURSE_BUTTON.y;
+      if (Math.hypot(b.x - COURSE_BUTTON.x, b.z - COURSE_BUTTON.z) <= COURSE_BUTTON.radius && dy >= -0.3 && dy <= 0.6) {
+        this.buttonLeft = TUNING.courseButtonCooldownSeconds;
+        return id;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -100,6 +116,7 @@ export class LobbyPractice {
     this.items.clear();
     this.useHeld.clear();
     this.smokes.length = 0;
+    this.buttonLeft = 0;
     this.pickups.reset();
   }
 }

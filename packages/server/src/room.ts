@@ -200,7 +200,8 @@ export class GameRoom extends Room<GameState> {
   private stepPractice(inputs: Map<string, PlayerInput>) {
     const bodies = new Map<string, { x: number; y: number; z: number }>();
     this.state.players.forEach((p, id) => bodies.set(id, p));
-    const { taken, expired } = this.practice.step(bodies);
+    const { taken, expired, pressed } = this.practice.step(bodies);
+    if (pressed) this.courseFinished(pressed);
     for (const id of expired) {
       const p = this.state.players.get(id);
       if (p) Object.assign(p, powerUpFlags(undefined));
@@ -246,7 +247,19 @@ export class GameRoom extends Room<GameState> {
 
   /** Tell everyone in chat what the host changed on the dashboard, e.g. "Dana set pistol to 30%". */
   private announce(client: Client, what: string) {
-    const nickname = this.state.players.get(client.sessionId)?.nickname ?? "Host";
+    this.announceFor(client.sessionId, what, "Host");
+  }
+
+  /** The course's finish button was pressed: everyone sees the burst in the presser's color, and the chat says who. */
+  private courseFinished(playerId: string) {
+    const p = this.state.players.get(playerId);
+    if (!p) return;
+    this.broadcast("courseButton", { from: playerId, color: p.color });
+    this.announceFor(playerId, "reached the top!", "Someone");
+  }
+
+  private announceFor(playerId: string, what: string, fallbackName: string) {
+    const nickname = this.state.players.get(playerId)?.nickname ?? fallbackName;
     this.broadcast("chat", { from: "", nickname: "", color: "#ffffff", text: `${nickname} ${what}`, spectator: false, system: true });
   }
 

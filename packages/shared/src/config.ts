@@ -65,6 +65,8 @@ export const TUNING = {
   padRefillSeconds: 30,
   /** Seconds before a lobby pad (the practice pad and the course's pads) fills again (short, so practice is quick). */
   lobbyPadRefillSeconds: 3,
+  /** After the course's finish button fires it stays down this long before it can fire again. */
+  courseButtonCooldownSeconds: 3,
   /** Seconds the double-jump power-up lasts. */
   doubleJumpSeconds: 10,
   /** Seconds the glide power-up lasts. */

@@ -2,7 +2,7 @@ import "./theme.css";
 import * as THREE from "three";
 import { Client, getStateCallbacks } from "colyseus.js";
 import {
-  HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
+  COURSE_BUTTON, HATS, LOBBY_MAP, PLAYER_STATE_KEYS, SnapshotBuffer, TICK_DT, TUNING, createPlayerState, getMap, surfaceHeight, type MapDef,
   PLAYER_RADIUS, type Hat, type PlayerState, type Vec3,
   hiddenBySmoke, smokeLanding,
 } from "@catchme/shared";
@@ -34,6 +34,7 @@ import { positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
 import { SmokeView, ThrowArc } from "./smoke-view";
 import { PadView, type PadInfo } from "./pad-view";
+import { CourseButtonView } from "./course-button-view";
 import { PowerHalo } from "./power-halo";
 import { OwnPlayer, movementFrozen } from "./own-player";
 import { LobbyBoard } from "./lobby-board";
@@ -399,6 +400,13 @@ async function main() {
     audio.grapple(g.from === myId || !me ? 1 : positionalGain(Math.hypot(g.a.x - me.x, g.a.y - me.y, g.a.z - me.z)));
     tracers.add(g.a, g.b, performance.now() / 1000, POWER_UP_COLORS.grapple!, g.hit ? 0.9 : 0.15);
   });
+  // The course's finish button: everyone sees it sink and the confetti in the presser's color, and hears the cheer.
+  const courseButton = new CourseButtonView(scene);
+  room.onMessage("courseButton", (m: { from: string; color: string }) => {
+    const me = players.get(myId)?.last;
+    audio.courseFinish(m.from === myId || !me ? 1 : positionalGain(Math.hypot(COURSE_BUTTON.x - me.x, COURSE_BUTTON.y - me.y, COURSE_BUTTON.z - me.z)));
+    courseButton.press(m.color, matchMedia("(prefers-reduced-motion: reduce)").matches, settingsNow.video.quality);
+  });
   const padView = new PadView(scene, document.getElementById("padrings")!);
   // Reused every frame, so the render loop allocates as little as possible.
   const pos = new THREE.Vector3();
@@ -477,6 +485,7 @@ async function main() {
       dust.emit(id, visible && shouldEmitDust({ speed: dustSpeed, airborne, dive: look.dive, caught: r.net.caught }), pos, look.faceX, look.faceZ, dt);
     }
     dust.update(dt);
+    courseButton.update(dt, !inRound(phase));
     tracers.update(now / 1000);
     const pads = Array.from((room.state as unknown as { pads?: Iterable<PadInfo> }).pads ?? []) as PadInfo[];
     padView.update(pads, now / 1000, camera, inRound(phase) ? TUNING.padRefillSeconds : TUNING.lobbyPadRefillSeconds);

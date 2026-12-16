@@ -884,6 +884,8 @@ export const COURSE_Z = {
 /** Where the course's pads stand (x): the middle of the room. */
 const COURSE_PAD_X = (COURSE.roomMinX + COURSE.roomMaxX) / 2;
 /** The course's pads: each holds one pickup, right before the stage that needs it. */
+/** The finish button on the top platform: a round floor button in the middle of the room. */
+export const COURSE_BUTTON = { x: COURSE_PAD_X, y: COURSE.topHeight, z: COURSE.topZ, radius: 1.1 } as const;
 const COURSE_PADS: { x: number; z: number; kind: PickupType }[] = [
   { x: COURSE_PAD_X, z: COURSE_Z.end, kind: "doubleJump" },
   { x: COURSE_PAD_X, z: COURSE_Z.ledge, kind: "grapple" },
