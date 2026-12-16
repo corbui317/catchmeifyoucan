@@ -2,8 +2,14 @@
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ";
 export const ROOM_CODE_LENGTH = 6;
 
+/**
+ * A uniform [0, 1) from the platform's cryptographic generator. A room code is the only thing that keeps a private
+ * room private, and Math.random's outputs can be predicted from a few codes the caller has seen.
+ */
+export const secureRandom = (): number => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+
 /** A fresh random code. `random` returns [0, 1) and is injectable for tests. */
-export function generateRoomCode(random: () => number = Math.random): string {
+export function generateRoomCode(random: () => number = secureRandom): string {
   let code = "";
   for (let i = 0; i < ROOM_CODE_LENGTH; i++) code += ROOM_CODE_ALPHABET[Math.floor(random() * ROOM_CODE_ALPHABET.length)];
   return code;

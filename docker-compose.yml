@@ -4,6 +4,15 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:2567:2567"
+    # Caps so a flood of requests can slow the game but never starve the rest of the machine.
+    mem_limit: 1g
+    cpus: "2"
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
 
   cloudflared:
     image: cloudflare/cloudflared:latest
