@@ -53,7 +53,10 @@ describe("map visuals", () => {
       expect(m.children.some((c) => c instanceof THREE.Mesh && (c.material as THREE.Material).side === THREE.BackSide)).toBe(true);
       const pos = (m.geometry as THREE.BufferGeometry).getAttribute("position");
       expect(pos.count).toBeGreaterThan(0);
-      for (let i = 0; i < pos.count; i++) expect(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))).toBe(true);
+      // One expect per mesh, not per vertex: thousands of expect calls pushed this test past the 5 s timeout on CI.
+      let firstBad = -1;
+      for (let i = 0; i < pos.count && firstBad < 0; i++) if (!Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))) firstBad = i;
+      expect(firstBad).toBe(-1);
     }
   });
 

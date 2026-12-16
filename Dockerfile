@@ -22,6 +22,8 @@ COPY packages/server/package.json packages/server/
 COPY packages/client/package.json packages/client/
 RUN npm ci --omit=dev -w @catchme/server
 COPY --from=build /app/packages/server/dist packages/server/dist
+# Run as the image's unprivileged user, so a bug in node or a dependency is not root in the container.
+USER node
 EXPOSE 2567
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1:2567/health || exit 1
