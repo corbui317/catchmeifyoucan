@@ -1,6 +1,6 @@
 import { TUNING } from "./config";
 import {
-  groundHeight, groundHeightUnderBody, pushOutOfMapCover, pushOutOfWall, type MapDef,
+  groundHeight, groundHeightUnderBody, pushOutOfMapCover, pushOutOfWall, surfaceHeight, type MapDef,
 } from "./map";
 
 /** Everything a pad can hold. Power-ups apply on touch and time out. */
@@ -45,6 +45,8 @@ export interface PadSite {
   x: number;
   y: number;
   z: number;
+  /** A pad that only ever holds this pickup, ignoring odds and cycling (the lobby course's pads). */
+  fixedKind?: PickupType;
 }
 
 function padIsClear(map: MapDef, x: number, z: number): boolean {
@@ -70,7 +72,8 @@ const siteCache = new WeakMap<MapDef, readonly PadSite[]>();
 export function padSites(map: MapDef): readonly PadSite[] {
   const cached = siteCache.get(map);
   if (cached) return cached;
-  const sites: PadSite[] = (map.padSpots ?? []).map((s) => ({ x: s.x, y: groundHeight(map, s.x, s.z), z: s.z }));
+  // A pad stands on whatever walkable top is at its spot (the lobby course's platforms), else on the ground.
+  const sites: PadSite[] = (map.padSpots ?? []).map((s) => ({ x: s.x, y: surfaceHeight(map, s.x, s.z), z: s.z, ...(s.kind ? { fixedKind: s.kind } : {}) }));
   for (const ring of map.padPlan ?? []) {
     for (let k = 0; k < ring.count; k++) {
       const angle = ring.offset + (2 * Math.PI * k) / ring.count;
@@ -126,6 +129,8 @@ export class PickupField {
   readonly pads: Pad[];
   /** Per pad: the next type to hold in cycling mode. */
   private next: number[];
+  /** Per pad: the one pickup it always holds, if fixed (see PadSite.fixedKind). */
+  private readonly fixed: (PickupType | undefined)[];
 
   /**
    * `cycle` makes every pad go through all the pickup types in order (ignoring `odds` and `rng`)
@@ -137,9 +142,15 @@ export class PickupField {
     private rng: () => number = Math.random,
     private opts: { cycle?: boolean; refillSeconds?: number } = {},
   ) {
-    this.pads = sites.map((s) => ({ ...s, full: false, refillLeft: 0, kind: "" as const }));
+    this.pads = sites.map((s) => ({ x: s.x, y: s.y, z: s.z, full: false, refillLeft: 0, kind: "" as const }));
+    this.fixed = sites.map((s) => s.fixedKind);
     this.next = sites.map(() => 0);
     this.reset();
+  }
+
+  /** Whether pad `padIndex` always holds the same pickup. */
+  isFixed(padIndex: number): boolean {
+    return this.fixed[padIndex] !== undefined;
   }
 
   /** Every pad full, each with a fresh roll (cycling pads start over at the first type). */
@@ -162,7 +173,7 @@ export class PickupField {
    * and empty it. `canTake` lets a player refuse a pickup (a full item slot): such a player does not
    * count as touching, so the pad stays full for someone else. Returns what was taken.
    */
-  collect(bodies: ReadonlyMap<string, Body>, canTake: (playerId: string, kind: PickupType) => boolean = () => true): PadTaken[] {
+  collect(bodies: ReadonlyMap<string, Body>, canTake: (playerId: string, kind: PickupType, padIndex: number) => boolean = () => true): PadTaken[] {
     const taken: PadTaken[] = [];
     const served = new Set<string>();
     this.pads.forEach((pad, padIndex) => {
@@ -171,7 +182,7 @@ export class PickupField {
       let bestD = Infinity;
       for (const [id, b] of bodies) {
         const d = Math.hypot(b.x - pad.x, b.z - pad.z);
-        if (!served.has(id) && canTake(id, pad.kind as PickupType) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
+        if (!served.has(id) && canTake(id, pad.kind as PickupType, padIndex) && d <= TUNING.padRadius && Math.abs(b.y - pad.y) <= TUNING.padTouchHeight && d < bestD) {
           best = id;
           bestD = d;
         }
@@ -188,8 +199,9 @@ export class PickupField {
 
   private fill(pad: Pad) {
     let kind: PickupType | undefined;
-    if (this.opts.cycle) {
-      const i = this.pads.indexOf(pad);
+    const i = this.pads.indexOf(pad);
+    if (this.fixed[i]) kind = this.fixed[i];
+    else if (this.opts.cycle) {
       kind = PICKUP_TYPES[this.next[i]! % PICKUP_TYPES.length];
       this.next[i] = (this.next[i]! + 1) % PICKUP_TYPES.length;
     } else kind = rollPickup(this.odds, this.rng);

@@ -1,5 +1,5 @@
 import { TUNING } from "./config";
-import { groundHeight, pushOutOfWall, surfaceHeight, wallTop, type MapDef } from "./map";
+import { groundHeight, pushOutOfWall, surfaceHeight, type MapDef } from "./map";
 import { firstSolid, pointAlong, type ShotRay, type Vec3 } from "./pistol";
 import { PLAYER_RADIUS } from "./sim";
 
@@ -19,10 +19,14 @@ function roofFits(map: MapDef, x: number, z: number, top: number): boolean {
   return [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dz]) => Math.abs(surfaceHeight(map, x + dx!, z + dz!) - top) < 1e-6);
 }
 
-/** Whether a point lies in a wall that a grapple can't latch onto. */
+/**
+ * Whether a point lies in a wall that a grapple can't latch onto. A wall without a walkable top
+ * blocks at any height (see `blocksAtHeight`), so the check ignores the point's height too: the
+ * shorter course partition must not be latched onto above its drawn top.
+ */
 function inGrappleProofWall(map: MapDef, p: Vec3): boolean {
   return map.walls.some((w) => {
-    if (!w.grappleProof || p.y > wallTop(map, w) + 0.05) return false;
+    if (!w.grappleProof) return false;
     const out = pushOutOfWall(w, p.x, p.z, 0.05);
     return out.x !== p.x || out.z !== p.z;
   });

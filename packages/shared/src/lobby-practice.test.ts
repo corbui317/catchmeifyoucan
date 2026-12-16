@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LobbyPractice } from "./lobby-practice";
 import { TUNING } from "./config";
-import { LOBBY_MAP, groundHeight, inOpening, coverBounds } from "./map";
+import { COURSE, LOBBY_MAP, groundHeight, inOpening, coverBounds, surfaceHeight } from "./map";
 import { NO_INPUT, createPlayerState, type PlayerInput } from "./sim";
 import { PICKUP_TYPES, padSites } from "./pickups";
 
@@ -14,7 +14,7 @@ describe("lobby room props", () => {
   it("has a ladder, a slide opening and one pad", () => {
     expect(LOBBY_MAP.ladders?.length).toBe(2); // the practice ladder and the course ladder
     expect(LOBBY_MAP.cover?.some((c) => c.openings?.length)).toBe(true);
-    expect(padSites(LOBBY_MAP)).toHaveLength(1);
+    expect(padSites(LOBBY_MAP)).toHaveLength(4); // the practice pad and the three course pads
   });
 
   it("keeps props and the pad clear of the spawn circle and each other", () => {
@@ -118,3 +118,73 @@ describe("LobbyPractice", () => {
   });
 });
 
+
+describe("course pads", () => {
+  const sites = padSites(LOBBY_MAP);
+  /** The course's pads in order: double jump, grapple, glide; each stands on its platform. */
+  const course = [
+    { index: 1, kind: "doubleJump", height: COURSE.endHeight },
+    { index: 2, kind: "grapple", height: COURSE.ledgeHeight },
+    { index: 3, kind: "glide", height: COURSE.grappleHeight },
+  ] as const;
+  const stand = (index: number) => new Map([["a", { x: sites[index]!.x, y: sites[index]!.y, z: sites[index]!.z }]]);
+  const idle = (p: LobbyPractice, seconds: number) => { for (let t = 0; t < seconds * 30; t++) p.step(new Map()); };
+
+  for (const c of course) {
+    it(`${c.kind} pad: stands on its platform and always gives ${c.kind}, grab after grab`, () => {
+      const p = new LobbyPractice();
+      expect(sites[c.index]!.y).toBe(c.height);
+      expect(surfaceHeight(LOBBY_MAP, sites[c.index]!.x, sites[c.index]!.z)).toBe(c.height);
+      for (let grab = 0; grab < PICKUP_TYPES.length + 1; grab++) {
+        p.items.clear();
+        const { taken } = p.step(stand(c.index));
+        expect(taken.map((t) => t.kind)).toEqual([c.kind]);
+        idle(p, TUNING.lobbyPadRefillSeconds + 0.2);
+      }
+    });
+
+    it(`${c.kind} pad: stays empty for about 3 seconds, then refills`, () => {
+      const p = new LobbyPractice();
+      p.step(stand(c.index));
+      expect(p.pickups.pads[c.index]!.full).toBe(false);
+      idle(p, 2.7);
+      expect(p.pickups.pads[c.index]!.full).toBe(false);
+      idle(p, 0.5);
+      expect(p.pickups.pads[c.index]!.full).toBe(true);
+      expect(TUNING.lobbyPadRefillSeconds).toBeCloseTo(3);
+    });
+  }
+
+  it("grapple pad: replaces any held item", () => {
+    for (const held of ["pistol", "smoke", "grapple"] as const) {
+      const p = new LobbyPractice();
+      p.items.set("a", held);
+      p.step(stand(2));
+      expect(p.items.get("a")).toBe("grapple");
+    }
+  });
+
+  it("power-up pads: replace the held power-up as usual", () => {
+    const p = new LobbyPractice();
+    p.step(stand(1));
+    expect(p.powerUps.get("a")?.type).toBe("doubleJump");
+    idle(p, 3.2);
+    p.step(stand(3));
+    expect(p.powerUps.get("a")?.type).toBe("glide");
+  });
+
+  it("the practice pad still leaves an item pad alone while the slot is full", () => {
+    const p = new LobbyPractice();
+    p.items.set("a", "pistol");
+    // The practice pad cycles, so step it round to an item first.
+    const practicePad = sites[0]!;
+    for (let k = 0; k < 6 && !(p.pickups.pads[0]!.kind === "pistol"); k++) {
+      p.step(new Map([["a", { x: practicePad.x, y: practicePad.y, z: practicePad.z }]]));
+      idle(p, TUNING.lobbyPadRefillSeconds + 0.1);
+    }
+    expect(p.pickups.pads[0]!.kind).toBe("pistol");
+    p.step(new Map([["a", { x: practicePad.x, y: practicePad.y, z: practicePad.z }]]));
+    expect(p.items.get("a")).toBe("pistol");
+    expect(p.pickups.pads[0]!.full).toBe(true);
+  });
+});

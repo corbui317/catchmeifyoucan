@@ -1,3 +1,5 @@
+import type { PickupType } from "./pickups";
+
 /**
  * Map definitions as data. One MapDef drives both the shared simulation (ground height + wall
  * colliders) and the client meshes, so they can never disagree.
@@ -186,7 +188,7 @@ export interface MapDef {
   /** Where pickup pads go: rings of evenly spread pads, nudged off obstacles (see padSites). Omit for no pads. */
   padPlan?: PadRing[];
   /** Pads at exact spots (plan view), added before the plan's. For small hand-built rooms like the lobby. */
-  padSpots?: PlanPoint[];
+  padSpots?: (PlanPoint & { kind?: PickupType })[];
 }
 
 /** `count` pads spread evenly around a circle of `radius`, the first at angle `offset`. */
@@ -767,11 +769,12 @@ export const STADIUM = {
   /** Thickness of the back wall and end fences. */
   wallThickness: 1,
   /**
-   * Height of the back walls and fences. Taller than the top row (rows * rowRise) plus a double
-   * jump (about 2.7) plus the orbit camera's reach above the player, so nothing gets over or sees
-   * over. The walls can't be grappled, or a hang near the top would beat this.
+   * Height of the back walls and fences. Taller than the highest place to stand (the course's top
+   * platform) plus a double jump (about 2.7) plus the orbit camera's reach above the player (about
+   * 13), so nothing gets over or sees over. The walls can't be grappled, or a hang near the top
+   * would beat this.
    */
-  wallHeight: 22,
+  wallHeight: 28,
   /** Radius of the outer safety border: just outside the stadium's corners. */
   borderRadius: 48,
 } as const;
@@ -858,7 +861,34 @@ export const COURSE = {
   ladderBlockHeight: 3,
   gap: 5,
   endHeight: 4,
+  /**
+   * Part 2, continuing from the end platform: a ledge too tall for a single jump (a double jump
+   * pad stands on the end platform), then a platform too tall even for a double jump (a grapple pad
+   * stands on the ledge, and the platform's wall is right in front of it), where a glide pad stands.
+   * From there a glide carries across the room to the top platform, `topZ` along the far side:
+   * too far to jump, and it ends lower than it starts. All 3 deep like the rest.
+   */
+  ledgeHeight: 6.2,
+  grappleHeight: 11,
+  topHeight: 8,
+  topZ: -11,
 } as const;
+
+const COURSE_END_Z = COURSE.ladderBlockZ + COURSE.platformHalfZ + COURSE.gap + 3 * COURSE.platformHalfZ;
+/** The z of the centers of the part 1 end platform and the ledge and grapple platforms after it. */
+export const COURSE_Z = {
+  end: COURSE_END_Z,
+  ledge: COURSE_END_Z + 2 * COURSE.platformHalfZ,
+  grapple: COURSE_END_Z + 4 * COURSE.platformHalfZ,
+} as const;
+/** Where the course's pads stand (x): the middle of the room. */
+const COURSE_PAD_X = (COURSE.roomMinX + COURSE.roomMaxX) / 2;
+/** The course's pads: each holds one pickup, right before the stage that needs it. */
+const COURSE_PADS: { x: number; z: number; kind: PickupType }[] = [
+  { x: COURSE_PAD_X, z: COURSE_Z.end, kind: "doubleJump" },
+  { x: COURSE_PAD_X, z: COURSE_Z.ledge, kind: "grapple" },
+  { x: COURSE_PAD_X, z: COURSE_Z.grapple, kind: "glide" },
+];
 
 function courseBlock(zCenter: number, height: number, extra: Partial<RoundedBlockDef> = {}): RoundedBlockDef {
   const c = COURSE;
@@ -868,7 +898,7 @@ function courseBlock(zCenter: number, height: number, extra: Partial<RoundedBloc
   };
 }
 
-/** The course's platforms: the ladder block, the platform after the gap, and the end platform. */
+/** The course's platforms: the ladder block, the platform after the gap, the end platform, the ledge, the grapple platform and the top. */
 function buildCourseCover(): CoverDef[] {
   const c = COURSE;
   const ladderEdge = c.ladderBlockZ + c.platformHalfZ;
@@ -876,7 +906,10 @@ function buildCourseCover(): CoverDef[] {
   return [
     courseBlock(c.ladderBlockZ, c.ladderBlockHeight),
     courseBlock(afterGapZ, c.ladderBlockHeight),
-    courseBlock(afterGapZ + 2 * c.platformHalfZ, c.endHeight),
+    courseBlock(COURSE_Z.end, c.endHeight),
+    courseBlock(COURSE_Z.ledge, c.ledgeHeight),
+    courseBlock(COURSE_Z.grapple, c.grappleHeight),
+    courseBlock(c.topZ, c.topHeight),
   ];
 }
 
@@ -887,7 +920,7 @@ const stadiumCover: CoverDef[] = [
   ...buildGoalposts(),
   ...buildCourseCover(),
 ];
-const courseLadderBlock = stadiumCover[stadiumCover.length - 3]!;
+const courseLadderBlock = stadiumCover.find((c) => c.kind === "block" && c.x < 0 && c.z === COURSE.ladderBlockZ)!;
 
 /**
  * The lobby: a shrunken football stadium, about 80 by 40 units, where everyone stands whenever no
@@ -914,7 +947,7 @@ export const LOBBY_MAP: MapDef = {
   /** Players spawn on a small circle around midfield. */
   runnerSpawnRadius: 3,
   chaserSpawn: { x: 0, z: 0 },
-  padSpots: [{ x: PROPS_X, z: 0 }],
+  padSpots: [{ x: PROPS_X, z: 0 }, ...COURSE_PADS],
 };
 
 /** Where player `index` of `count` stands in the lobby: around midfield. */
