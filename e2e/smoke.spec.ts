@@ -235,3 +235,38 @@ test("lobby panel collapses to a tab by click and by L, and remembers it after a
   await expect(page.locator("#lobby #start")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("a gamepad collapses and reopens the lobby panel with the D-pad and A", async ({ browser }) => {
+  const errors: string[] = [];
+  const context = await browser.newContext();
+  // A fake standard gamepad the test presses through window.__pad.
+  await context.addInitScript(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+    const pad = { id: "test pad", index: 0, connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons, timestamp: 0 };
+    (window as unknown as { __pad: (i: number, on: boolean) => void }).__pad = (i, on) => {
+      buttons[i] = { pressed: on, touched: on, value: on ? 1 : 0 };
+    };
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+  const page = await context.newPage();
+  watchErrors(page, errors);
+  await open(page, "/");
+  await page.fill("#nick", "Host");
+  await page.click("#host");
+  await expect(page.locator("#title")).toHaveText("Lobby 1/8");
+  // Hold a button until its effect shows (the page polls the pad every 50 ms, slower under load), then let go.
+  const setPad = (i: number, on: boolean) => page.evaluate(([b, v]) => (window as unknown as { __pad: (i: number, on: boolean) => void }).__pad(b as number, v as boolean), [i, on]);
+  const press = async (i: number, effect: () => Promise<void>) => {
+    await setPad(i, true);
+    await effect();
+    await setPad(i, false);
+    await page.waitForTimeout(300);
+  };
+  // D-pad right: the cursor lands on the panel's title row (the only control there with one player).
+  await press(15, () => expect(page.locator("#lobbytitle")).toHaveClass(/nav-focus/));
+  await press(0, () => expect(page.locator("#lobbytab")).toBeVisible()); // A collapses it
+  await expect(page.locator("#lobby #start")).toBeHidden();
+  await press(15, () => expect(page.locator("#lobbytab")).toHaveClass(/nav-focus/)); // D-pad again: onto the tab
+  await press(0, () => expect(page.locator("#lobby #start")).toBeVisible()); // A reopens
+  expect(errors).toEqual([]);
+});

@@ -30,7 +30,7 @@ import { SpectateTracker, isSpectating } from "./spectate";
 import { drawCompass, setCompassVisible } from "./compass";
 import { fadeToward, glowAnchor, glowOpacity, showThreatGlow, threatGlow } from "./threat-glow";
 import { ITEM_LABELS, POWER_UP_COLORS, POWER_UP_LABELS, controlsHint, interactHint, spectateHint, compassIcons, inRound, itemSlot, powerUpRing, showCharacter, showCompass, showCrosshair, staminaRing } from "./hud-rules";
-import { positionalGain } from "./audio/mix";
+import { courseFinishGain, positionalGain } from "./audio/mix";
 import { ShotTracers } from "./shot-tracers";
 import { SmokeView, ThrowArc } from "./smoke-view";
 import { PadView, type PadInfo } from "./pad-view";
@@ -95,7 +95,7 @@ const settingsMenu = mountSettingsMenu({
   gameSurface: renderer.domElement,
 });
 
-mountMenuNav({ sounds: audio, back: () => settingsMenu.close(), paused: () => settingsMenu.capturing });
+const menuNav = mountMenuNav({ sounds: audio, back: () => settingsMenu.close(), paused: () => settingsMenu.capturing });
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
@@ -357,6 +357,8 @@ async function main() {
     interactEl.textContent = `Press ${interactHint(getBindings(), getLastDevice())}: match settings`;
     dashClose.title = `Close (${interactHint(getBindings(), getLastDevice())})`;
     if (near) frame.quickChat = false;
+    // Pad A / B picking on the lobby panel (D-pad cursor) must not also jump or dive.
+    if (menuNav.holdsPadButtons()) frame.jump = frame.dive = false;
     if (dash.open || settingsMenu.open) {
       frame.moveX = frame.moveZ = 0;
       frame.lookDX = frame.lookDY = 0;
@@ -404,7 +406,7 @@ async function main() {
   const courseButton = new CourseButtonView(scene);
   room.onMessage("courseButton", (m: { from: string; color: string }) => {
     const me = players.get(myId)?.last;
-    audio.courseFinish(m.from === myId || !me ? 1 : positionalGain(Math.hypot(COURSE_BUTTON.x - me.x, COURSE_BUTTON.y - me.y, COURSE_BUTTON.z - me.z)));
+    audio.courseFinish(m.from === myId || !me ? 1 : courseFinishGain(Math.hypot(COURSE_BUTTON.x - me.x, COURSE_BUTTON.y - me.y, COURSE_BUTTON.z - me.z)));
     courseButton.press(m.color, matchMedia("(prefers-reduced-motion: reduce)").matches, settingsNow.video.quality);
   });
   const padView = new PadView(scene, document.getElementById("padrings")!);

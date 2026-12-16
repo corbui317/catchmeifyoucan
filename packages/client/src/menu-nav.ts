@@ -27,7 +27,17 @@ function activeScope(): HTMLElement | null {
   return null;
 }
 
-const visible = (el: HTMLElement) => el.getClientRects().length > 0 && !(el as HTMLButtonElement).disabled;
+/**
+ * The lobby panel, when it is on screen. Only the gamepad's D-pad reaches it: arrow keys move the
+ * character in the room, and the D-pad is free there (no play action uses it by default).
+ */
+function lobbyScope(): HTMLElement | null {
+  const el = document.getElementById("lobby");
+  return el && getComputedStyle(el).display !== "none" ? el : null;
+}
+
+// Hidden by visibility (the collapsed lobby body keeps its layout) counts as off screen too.
+const visible = (el: HTMLElement) => el.getClientRects().length > 0 && !(el as HTMLButtonElement).disabled && getComputedStyle(el).visibility !== "hidden";
 
 /**
  * Arrow keys / D-pad move a cursor between the controls of the start menu and settings box, Enter / A
@@ -41,6 +51,8 @@ export function mountMenuNav(opts: MenuNavOptions) {
   const items = (scope: HTMLElement) => Array.from(scope.querySelectorAll<HTMLElement>(ITEM)).filter(visible);
   const setCursor = (el: HTMLElement | null) => {
     cur?.classList.remove("nav-focus");
+    // Leaving a lobby button: drop its focus too, or Space (jump) would press it.
+    if (cur && cur !== el && cur.closest("#lobby") && document.activeElement === cur) cur.blur();
     cur = el;
     if (el) {
       el.classList.add("nav-focus");
@@ -52,8 +64,7 @@ export function mountMenuNav(opts: MenuNavOptions) {
   /** Current cursor if it is still on screen in this scope, else null. */
   const live = (scope: HTMLElement, list: HTMLElement[]) => (cur && scope.contains(cur) && list.includes(cur) ? cur : null);
 
-  const move = (dir: Dir) => {
-    const scope = activeScope();
+  const move = (dir: Dir, scope = activeScope()) => {
     if (!scope) return false;
     const list = items(scope);
     if (scope !== curScope) {
@@ -103,8 +114,7 @@ export function mountMenuNav(opts: MenuNavOptions) {
     return kind === "text"; // the caret moves
   };
 
-  const pick = () => {
-    const scope = activeScope();
+  const pick = (scope = activeScope()) => {
     if (!scope) return false;
     const here = live(scope, items(scope));
     if (!here) return move("down");
@@ -137,13 +147,24 @@ export function mountMenuNav(opts: MenuNavOptions) {
   // A mouse press hands the cursor back to the mouse.
   addEventListener("pointerdown", () => setCursor(null));
 
+  /** The pad cursor is on the lobby panel: A and B belong to it, not to play. */
+  const inLobby = () => !!cur && !!cur.closest("#lobby") && curScope === lobbyScope() && visible(cur);
+  /** A or B used on the lobby panel, held until released so it can't turn into a jump or dive. */
+  let lobbyButtonHeld = false;
+
   // Gamepad: D-pad moves (holding repeats), A picks, B backs out.
+  // In the room (no menu up) the D-pad moves a cursor onto the lobby panel; A picks there, B lets go.
   const down = new Set<number>();
   const repeatAt = new Map<number, number>();
   setInterval(() => {
     const pad = Array.from(navigator.getGamepads?.() ?? []).find((g) => g?.connected);
     const now = performance.now();
     const blocked = opts.paused() || !!document.getElementById("welcome");
+    const menu = activeScope();
+    const lobby = menu ? null : lobbyScope();
+    // Walking off with the left stick lets go of the lobby cursor, so A is a jump again.
+    if (inLobby() && Math.hypot(pad?.axes[0] ?? 0, pad?.axes[1] ?? 0) > 0.5) setCursor(null);
+    if (lobbyButtonHeld && !pad?.buttons[PAD.a]?.pressed && !pad?.buttons[PAD.b]?.pressed) lobbyButtonHeld = false;
     for (const [name, i] of Object.entries(PAD)) {
       const pressed = pad?.buttons[i]?.pressed === true;
       const was = down.has(i);
@@ -153,10 +174,29 @@ export function mountMenuNav(opts: MenuNavOptions) {
       if (!pressed || (was && !repeat) || blocked) continue;
       if (!was) repeatAt.set(i, now + 400);
       else repeatAt.set(i, now + 110);
+      if (!menu && lobby) {
+        // The lobby panel: only once the D-pad put the cursor there, so A still jumps otherwise.
+        if (name === "a" || name === "b") {
+          if (!inLobby()) continue;
+          lobbyButtonHeld = true;
+          const here = cur!;
+          setCursor(null);
+          if (name === "a") {
+            here.click();
+            opts.sounds.pop();
+          }
+        } else move(name as Dir, lobby);
+        continue;
+      }
       if (name === "a") pick();
       else if (name === "b") {
-        if (activeScope()?.id === "settingsmenu") opts.back();
+        if (menu?.id === "settingsmenu") opts.back();
       } else move(name as Dir);
     }
   }, 50);
+
+  return {
+    /** True while the pad's A / B belong to the lobby panel cursor: play should not jump or dive on them. */
+    holdsPadButtons: () => inLobby() || lobbyButtonHeld,
+  };
 }

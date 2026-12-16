@@ -61,6 +61,11 @@ export class ConfettiField {
     }
   }
 
+  /** Drop every piece at once (the course went out of sight). */
+  clear() {
+    for (const p of this.pieces) p.active = false;
+  }
+
   get activeCount() { return this.pieces.reduce((n, p) => n + (p.active ? 1 : 0), 0); }
 }
 

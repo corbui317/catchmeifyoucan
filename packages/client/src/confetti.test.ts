@@ -40,3 +40,12 @@ describe("buttonPress", () => {
     expect(buttonPress(0)).toBe(0);
   });
 });
+
+describe("ConfettiField.clear", () => {
+  it("drops every piece at once", () => {
+    const f = new ConfettiField();
+    f.burst(0, 0, 0, 20);
+    f.clear();
+    expect(f.activeCount).toBe(0);
+  });
+});
