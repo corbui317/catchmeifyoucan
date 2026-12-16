@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LobbyPractice } from "./lobby-practice";
 import { TUNING } from "./config";
-import { COURSE, LOBBY_MAP, groundHeight, inOpening, coverBounds, surfaceHeight } from "./map";
+import { COURSE, COURSE_BUTTON, LOBBY_MAP, groundHeight, inOpening, coverBounds, surfaceHeight } from "./map";
 import { NO_INPUT, createPlayerState, type PlayerInput } from "./sim";
 import { PICKUP_TYPES, padSites } from "./pickups";
 
@@ -186,5 +186,41 @@ describe("course pads", () => {
     p.step(new Map([["a", { x: practicePad.x, y: practicePad.y, z: practicePad.z }]]));
     expect(p.items.get("a")).toBe("pistol");
     expect(p.pickups.pads[0]!.full).toBe(true);
+  });
+});
+
+describe("course finish button", () => {
+  const on = (id = "a", dy = 0) => new Map([[id, { x: COURSE_BUTTON.x, y: COURSE_BUTTON.y + dy, z: COURSE_BUTTON.z }]]);
+  const idle = (p: LobbyPractice, seconds: number) => { for (let t = 0; t < seconds * 30; t++) p.step(new Map()); };
+
+  it("sits on the top platform", () => {
+    expect(surfaceHeight(LOBBY_MAP, COURSE_BUTTON.x, COURSE_BUTTON.z)).toBe(COURSE_BUTTON.y);
+  });
+
+  it("fires once on stepping on, not again within 3 s, and again after", () => {
+    const p = new LobbyPractice();
+    expect(p.step(on()).pressed).toBe("a");
+    for (let t = 0; t < 80; t++) expect(p.step(on()).pressed).toBeUndefined(); // standing on it for 2.7 s
+    let again = -1;
+    for (let t = 80; t < 100 && again < 0; t++) if (p.step(on()).pressed) again = t;
+    expect(again).toBeGreaterThanOrEqual(85);
+    expect(again).toBeLessThanOrEqual(95); // about 3 s after the first press
+  });
+
+  it("is pressed by the first of several players, and only by one standing on it", () => {
+    const p = new LobbyPractice();
+    expect(p.step(new Map([["far", { x: COURSE_BUTTON.x, y: COURSE_BUTTON.y, z: COURSE_BUTTON.z + 3 }]])).pressed).toBeUndefined();
+    expect(p.step(on("a", 3)).pressed).toBeUndefined(); // jumping over it
+    const both = new Map([...on("a"), ...on("b")]);
+    expect(p.step(both).pressed).toBe("a");
+    expect(p.step(both).pressed).toBeUndefined();
+  });
+
+  it("clear lets it fire again at once", () => {
+    const p = new LobbyPractice();
+    p.step(on());
+    idle(p, 0.2);
+    p.clear();
+    expect(p.step(on()).pressed).toBe("a");
   });
 });

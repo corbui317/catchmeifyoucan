@@ -89,6 +89,17 @@ export class AudioEngine {
     this.burst(t, 0.05, 0.3, 3000, 1200, 0.8);
   }
 
+  /** The finish button fired: a pop, then a short crowd cheer (a swell of filtered noise with a rising whoop). `gain` is 0..1. */
+  courseFinish(gain = 1) {
+    if (!this.ctx || gain < 0.01) return;
+    const t = this.ctx.currentTime;
+    this.tone(300, t, 0.14, 0.8 * gain, "sine", this.sfxGain, 900);
+    this.burst(t, 0.05, 0.3 * gain, 3000, 1200, 0.8);
+    this.burst(t + 0.12, 0.9, 0.5 * gain, 900, 2200, 0.5);
+    this.tone(440, t + 0.15, 0.25, 0.25 * gain, "triangle", this.sfxGain, 880);
+    this.tone(660, t + 0.3, 0.35, 0.25 * gain, "triangle", this.sfxGain, 1320);
+  }
+
   /** Soft tick when the menu cursor moves. */
   tick() {
     if (!this.ctx) return;

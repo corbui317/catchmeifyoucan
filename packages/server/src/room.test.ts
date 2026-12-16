@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, isRoomCode, normalizeRoomCode, padSites, type MapDef } from "@catchme/shared";
+import { COURSE_BUTTON, LOBBY_MAP, MAP_1, MAP_2, MAPS, PICKUP_TYPES, groundHeight, isRoomCode, normalizeRoomCode, padSites, type MapDef } from "@catchme/shared";
 import { GameRoom, claimRoomCode, releaseRoomCode } from "./room";
 import type { GameState } from "./state";
 
@@ -167,6 +167,23 @@ async function roundRoom(n: number, headStart = 0.1) {
   for (let i = 0; i < n; i++) clients.push(await colyseus.connectTo(room, { nickname: `P${i}` }));
   return { room, clients };
 }
+
+describe("course finish button", () => {
+  it("a press broadcasts the event to everyone and announces it in chat, then waits out the cooldown", async () => {
+    const { room, clients } = await roundRoom(2, 5);
+    const events: { from: string; color: string }[][] = [[], []];
+    const lines: string[] = [];
+    clients.forEach((c, i) => c.onMessage("courseButton", (m: { from: string; color: string }) => events[i]!.push(m)));
+    clients[1]!.onMessage("chat", (m: { text: string; system?: boolean }) => m.system && lines.push(m.text));
+    const p = room.state.players.get(clients[1]!.sessionId)!;
+    Object.assign(p, { x: COURSE_BUTTON.x, y: COURSE_BUTTON.y, z: COURSE_BUTTON.z });
+    await until(() => events[0]!.length > 0 && events[1]!.length > 0 && lines.length > 0);
+    expect(events[0]![0]).toEqual({ from: clients[1]!.sessionId, color: p.color });
+    expect(lines).toEqual(["P1 reached the top!"]);
+    await sleep(500);
+    expect(events[0]).toHaveLength(1); // still down
+  });
+});
 
 describe("round loop", () => {
   it("only the host can start, needing two players", async () => {
