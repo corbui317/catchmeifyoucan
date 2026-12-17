@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRoundTime, panelView, type PanelInput, type PanelPlayer } from "./lobby-panel-rules";
+import { formatRoundTime, panelShown, panelView, type PanelInput, type PanelPlayer } from "./lobby-panel-rules";
 
 const pl = (id: string, o: Partial<PanelPlayer> = {}): PanelPlayer => ({ id, nickname: id.toUpperCase(), color: "#f00", hat: "none", score: 0, lastRoundScore: 0, ...o });
 const input = (o: Partial<PanelInput> = {}): PanelInput => ({
@@ -83,5 +83,14 @@ describe("collapsed", () => {
     expect(v.arrow).toBe("▸");
     expect(v.tabLabel).toBe("◂"); // arrow only, no text
     expect(v.showStart).toBe(false);
+  });
+});
+
+describe("panelShown", () => {
+  it("shows between rounds and hides during one", () => {
+    expect(panelShown("lobby")).toBe(true);
+    expect(panelShown("ended")).toBe(true);
+    expect(panelShown("headstart")).toBe(false);
+    expect(panelShown("running")).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { Client, type Room } from "colyseus.js";
 import { skipWelcomeNextLoad } from "./welcome-rules";
 import { getBindings, getLastDevice } from "./input/bindings";
 import { interactHint } from "./hud-rules";
-import { panelView } from "./lobby-panel-rules";
+import { panelShown, panelView } from "./lobby-panel-rules";
 import {
   HATS,
   MAX_PLAYERS,
@@ -191,6 +191,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>, opts:
   const q = <T extends HTMLElement>(sel: string) => lobby.querySelector<T>(sel)!;
   lobby.querySelector("#start")!.addEventListener("click", () => room.send("start"));
   const toggle = () => {
+    if (!panelShown(state.phase)) return; // the panel is hidden during a round: leave its saved state alone
     opts.setCollapsed(!opts.collapsed());
     refresh();
   };
@@ -232,8 +233,7 @@ export function renderLobby(room: Room, players: Map<string, LobbyPlayer>, opts:
     q("#dashhint").toggleAttribute("hidden", !view.dashboardHint);
     q("#suggest").textContent = view.suggestion ?? "";
     q("#suggest").toggleAttribute("hidden", !view.suggestion);
-    const idle = state.phase === "lobby" || state.phase === "ended";
-    lobby.style.display = idle ? "block" : "none"; // out of the way during a round
+    lobby.style.display = panelShown(state.phase) ? "block" : "none"; // out of the way during a round
     const start = q<HTMLButtonElement>("#start");
     start.textContent = view.startLabel;
     start.toggleAttribute("hidden", !view.showStart);

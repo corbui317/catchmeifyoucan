@@ -18,6 +18,14 @@ export function positionalGain(distance: number): number {
   return (1 - t) * (1 - t);
 }
 
+/** Quietest the finish-button cheer gets: it is a lobby-wide event, so even the far end of the stadium hears it. */
+export const COURSE_FINISH_MIN_GAIN = 0.5;
+
+/** Gain 0..1 for the finish-button cheer heard `distance` from the button: full nearby, never below the floor. */
+export function courseFinishGain(distance: number): number {
+  return Math.max(COURSE_FINISH_MIN_GAIN, positionalGain(distance));
+}
+
 /** Seconds between heartbeats: slow when the chaser is far, fast when close. */
 export function heartbeatInterval(chaserDistance: number): number {
   const t = clamp01(

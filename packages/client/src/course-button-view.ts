@@ -49,6 +49,10 @@ export class CourseButtonView {
   /** Visible only in the lobby room, the same as the rest of the course. */
   update(dt: number, visible: boolean) {
     this.root.visible = visible;
+    // Confetti lives straight in the scene (it flies past the button), so it follows the course out of sight:
+    // a burst just before a round starts must not keep falling on the round map.
+    this.pieces.visible = visible;
+    if (!visible) this.field.clear();
     this.left = Math.max(0, this.left - dt);
     this.cap.position.y = HEIGHT / 2 + 0.12 - buttonPress(this.left) * 0.2;
     this.field.update(dt);

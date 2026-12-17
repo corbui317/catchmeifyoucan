@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HEARTBEAT_FAST_INTERVAL, HEARTBEAT_SLOW_INTERVAL, STRIDE, StepTracker,
-  heartbeatInterval, positionalGain,
+  COURSE_FINISH_MIN_GAIN, courseFinishGain, heartbeatInterval, positionalGain,
 } from "./mix";
 
 describe("positional gain", () => {
@@ -35,5 +35,13 @@ describe("step tracker", () => {
     const air = new StepTracker();
     air.update({ x: 0, y: 0, z: 0 }, true);
     expect(air.update({ x: 10, y: 3, z: 0 }, false)).toBe(false);
+  });
+});
+
+describe("course finish gain", () => {
+  it("is full by the button and never fades below the floor, even across the stadium", () => {
+    expect(courseFinishGain(0)).toBe(1);
+    expect(courseFinishGain(80)).toBe(COURSE_FINISH_MIN_GAIN);
+    expect(courseFinishGain(37)).toBeGreaterThan(0.01); // midfield spawn to the button
   });
 });
